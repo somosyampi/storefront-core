@@ -12,6 +12,7 @@ const MAX_IDS = 24
 const MAX_ITEMS = 50
 const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, richtext: 20_000, url: 2_000 }
 const PLAIN = 'texto puro e não vazio: o schema não aceita < nem >'
+const STORE_ONLY = 'o tema não conhece os dados da loja: este campo fica para o lojista'
 
 const COMMON = ['id', 'type', 'label', 'help', 'group', 'visible_if']
 const KEYS: Record<Setting['type'], string[]> = {
@@ -51,7 +52,7 @@ function isImage(value: unknown) {
   }
 }
 
-function invalid(setting: Setting, value: unknown): string | null {
+function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string | null {
   switch (setting.type) {
     case 'text':
     case 'textarea':
@@ -88,8 +89,8 @@ function invalid(setting: Setting, value: unknown): string | null {
       if (!Array.isArray(value) || value.length > max || !value.every(isObject)) return `esperava uma lista de até ${max} itens`
       for (const [index, item] of value.entries())
         for (const field of Array.isArray(setting.fields) ? setting.fields : [])
-          if (isObject(field) && field.id in item) {
-            const problem = invalid(field, item[field.id])
+          if (isObject(field) && Object.hasOwn(item, field.id)) {
+            const problem = mode === 'theme' && STORE_DATA.has(field.type) ? (item[field.id] === null ? null : STORE_ONLY) : invalid(field, item[field.id], mode)
             if (problem) return `item ${index}, ${field.id}: ${problem}`
           }
       return null
@@ -170,13 +171,13 @@ function checkSettings(settings: unknown, report: Report, path: string, scope: S
     if (!isObject(setting)) return report(at, 'esperava um campo')
     if (typeof setting.id !== 'string' || !/^[a-z][a-z0-9_]*$/.test(setting.id)) report(`${at}.id`, 'use letras minúsculas, números e _, começando por letra')
     else if (ids.has(setting.id)) report(`${at}.id`, `id repetido: ${setting.id}`)
-    if (!(setting.type in KEYS)) return report(`${at}.type`, `tipo desconhecido: ${setting.type}`)
+    if (!Object.hasOwn(KEYS, setting.type)) return report(`${at}.type`, `tipo desconhecido: ${setting.type}`)
     const keys = KEYS[setting.type as Setting['type']]
     for (const key of unknownKeys(setting, [...COMMON, ...keys]))
       report(`${at}.${key}`, key === 'default' && STORE_DATA.has(setting.type) ? 'dado da loja não tem default' : `${setting.type} não usa esta chave`)
     for (const key of ['label', 'help', 'group', 'placeholder']) if ((key === 'label' || key in setting) && !isPlain(setting[key])) report(`${at}.${key}`, PLAIN)
     if (checkKind(setting as Setting, report, at, scope) && keys.includes('default') && 'default' in setting) {
-      const problem = invalid(setting as Setting, setting.default)
+      const problem = invalid(setting as Setting, setting.default, 'theme')
       if (problem) report(`${at}.default`, problem)
     }
     if (typeof setting.id === 'string') ids.set(setting.id, setting as Setting)
@@ -201,9 +202,9 @@ function checkValues(settings: Setting[], values: unknown, report: Report, path:
     if (!setting) {
       if (mode === 'theme') report(join(path, id), 'campo que o schema não declara')
     } else if (mode === 'theme' && STORE_DATA.has(setting.type)) {
-      if (value !== null) report(join(path, id), 'o tema não conhece os dados da loja: este campo fica para o lojista')
+      if (value !== null) report(join(path, id), STORE_ONLY)
     } else {
-      const problem = invalid(setting, value)
+      const problem = invalid(setting, value, mode)
       if (problem) report(join(path, id), problem)
     }
   }
@@ -221,7 +222,7 @@ function checkSections(sections: Record<string, SectionSchema>, page: PageKind, 
     else if (ids.has(instance.id)) report(`${at}.id`, `id repetido: ${instance.id}`)
     else ids.add(instance.id)
     for (const key of unknownKeys(instance, ['id', 'type', 'settings', 'hidden'])) report(`${at}.${key}`, 'a seção não usa esta chave')
-    const schema = typeof instance.type === 'string' ? sections[instance.type] : undefined
+    const schema = typeof instance.type === 'string' && Object.hasOwn(sections, instance.type) ? sections[instance.type] : undefined
     if (!schema) return report(`${at}.type`, `o tema não tem a seção ${instance.type}`)
     if (!schema.pages.includes(page)) report(`${at}.type`, `${instance.type} não vale em ${page}`)
     const count = (counts.get(instance.type) ?? 0) + 1
@@ -234,7 +235,8 @@ function checkSections(sections: Record<string, SectionSchema>, page: PageKind, 
   })
   if (mode === 'store')
     for (const fixed of template?.sections ?? [])
-      if (sections[fixed.type]?.static && !list.some((instance) => isObject(instance) && instance.id === fixed.id)) report('sections', `falta a seção fixa ${fixed.id}`)
+      if (Object.hasOwn(sections, fixed.type) && sections[fixed.type].static && !list.some((instance) => isObject(instance) && instance.id === fixed.id && instance.type === fixed.type))
+        report('sections', `falta a seção fixa ${fixed.id}`)
 }
 
 function checkManifest(manifest: unknown, report: Report) {

@@ -218,6 +218,31 @@ test('a lista leva campos e não leva outra lista', () => {
   has(problems, 'sections/perks/schema.json', 'settings[1].fields', /ao menos um campo/)
 })
 
+test('a lista do tema também não traz dado da loja', () => {
+  const picks = { id: 'picks', type: 'list', label: 'Escolhas', fields: [{ id: 'product', type: 'product', label: 'Produto' }] }
+  const problems = broken((theme) => {
+    theme.sections.perks.settings.push({ ...picks, default: [{ product: 42 }] })
+    theme.templates.home.sections[2].settings = { picks: [{ product: 7 }] }
+  })
+  has(problems, 'sections/perks/schema.json', 'settings[1].default', /dados da loja/)
+  has(problems, 'templates/home.json', 'sections[2].settings.picks', /dados da loja/)
+  const theme: any = eleganzio()
+  theme.sections.perks.settings.push(picks)
+  assert.deepEqual(validateConfig(theme, { pages: { home: { sections: [{ id: 'perks', type: 'perks', settings: { picks: [{ product: 7 }] } }] } } }), [])
+})
+
+test('nomes que o objeto herda não quebram a validação', () => {
+  const problems = broken((theme) => {
+    theme.sections.shelf.settings.push({ id: 'extra', type: 'constructor', label: 'Extra' })
+    theme.templates.home.sections.push({ id: 'x', type: 'constructor' })
+    theme.sections.perks.settings[0].fields.push({ id: 'constructor', type: 'text', label: 'Construtor' })
+  })
+  has(problems, 'sections/shelf/schema.json', 'settings[4].type', /desconhecido/)
+  has(problems, 'templates/home.json', 'sections[4].type', /não tem a seção constructor/)
+  assert.equal(problems.filter((problem) => problem.file === 'sections/perks/schema.json').length, 0)
+  has(validateConfig(eleganzio(), { pages: { home: { sections: [{ id: 'x', type: 'toString' }] } } }), 'pages/home.json', 'sections[0].type', /não tem a seção toString/)
+})
+
 test('a seção declara páginas conhecidas e um limite positivo', () => {
   const problems = broken((theme) => {
     theme.sections.hero.pages = ['checkout']
@@ -262,6 +287,7 @@ test('a seção fixa fica onde o tema a pôs e não se esconde', () => {
   moved.pages.product.sections.reverse()
   has(validateConfig(eleganzio(), moved), 'pages/product.json', 'sections[1]', /fixa/)
   has(validateConfig(eleganzio(), { pages: { product: { sections: [{ id: 'perks', type: 'perks' }] } } }), 'pages/product.json', 'sections', /falta a seção fixa main/)
+  has(validateConfig(eleganzio(), { pages: { product: { sections: [{ id: 'main', type: 'perks' }] } } }), 'pages/product.json', 'sections', /falta a seção fixa main/)
   has(validateConfig(eleganzio(), { pages: { listing: { sections: [{ id: 'main', type: 'listing-main', hidden: true }] } } }), 'pages/listing.json', 'sections[0].hidden', /não se esconde/)
 })
 
