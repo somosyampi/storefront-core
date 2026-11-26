@@ -17,6 +17,9 @@ arquivo, como trabalhar nele.
   no editor.
 - `src/assemble.ts`: a montagem das seções de uma página: os valores da loja sobre os padrões do
   tema, e os dados da loja lidos de uma vez por tipo.
+- `src/schema.ts`: o JSON Schema da configuração de uma loja, gerado do tema, para a API conferir
+  em PHP. O `ajv` só entra nos testes, para provar que o schema aceita e recusa o mesmo que o
+  validador.
 - `src/fixtures.test.ts`: o tema e a loja de exemplo dos testes.
 - `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 
