@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import Ajv2020 from 'ajv/dist/2020.js'
 import { eleganzio, store } from './fixtures.test.ts'
 import { configSchema } from './schema.ts'
-import { validateConfig } from './validate.ts'
+import { validateConfig, validateTheme } from './validate.ts'
 
 const check = new Ajv2020({ allowUnionTypes: true }).compile(configSchema(eleganzio()))
 const both = (change: (config: any) => void) => {
@@ -57,4 +57,14 @@ test('o que o schema não cobre fica para a API conferir à parte', () => {
     ['texto rico longo demais no total', (c) => (home(c)[3].settings.text = paragraph({ text: 'x'.repeat(15_000) }, { text: 'x'.repeat(15_000) }))],
   ]
   for (const [name, change] of gaps) assert.deepEqual(both(change), { schema: true, validator: false }, name)
+})
+
+test('a página sem tipo de seção aceita só a lista vazia', () => {
+  const theme: any = eleganzio()
+  delete theme.sections['listing-main']
+  theme.templates.listing = { sections: [] }
+  assert.deepEqual(validateTheme(theme), [])
+  const accept = new Ajv2020({ allowUnionTypes: true }).compile(configSchema(theme))
+  assert.equal(accept({ pages: { listing: { sections: [] } } }), true)
+  assert.equal(accept({ pages: { listing: { sections: [{ id: 'main', type: 'listing-main' }] } } }), false)
 })

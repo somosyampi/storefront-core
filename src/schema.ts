@@ -107,7 +107,7 @@ function page(theme: Theme, kind: PageKind): Schema {
       sections: {
         type: 'array',
         maxItems: MAX_SECTIONS,
-        items: { anyOf: types.map(([type, schema]) => instance(type, schema, schema.static ? fixed.flatMap((section) => (section.type === type ? [section.id] : [])) : null)) },
+        items: types.length > 0 ? { anyOf: types.map(([type, schema]) => instance(type, schema, schema.static ? fixed.flatMap((section) => (section.type === type ? [section.id] : [])) : null)) } : false,
         ...(rules.length > 0 && { allOf: rules }),
       },
     },
