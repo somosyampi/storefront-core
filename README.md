@@ -1,2 +1,21 @@
 # storefront-core
-O núcleo das lojas da Yampi: rotas, modelos de página, cache e o kit para desenvolver temas
+
+O núcleo das lojas da Yampi e o kit para desenvolver temas. A plataforma roda o núcleo na
+borda: ele resolve a rota, lê os dados da loja nas APIs da Yampi e monta o modelo da página. O
+tema recebe esse modelo e só desenha as seções.
+
+Em construção. Por enquanto, o pacote tem o contrato do modelo de página.
+
+## Uso
+
+O pacote é instalado do GitHub, por tag:
+
+```bash
+npm install @yampi/storefront-core@github:somosyampi/storefront-core#vX.Y.Z
+```
+
+```ts
+import type { Model } from '@yampi/storefront-core/model'
+```
+
+O repositório é privado por enquanto: instalar pede acesso a ele.
