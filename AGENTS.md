@@ -8,6 +8,9 @@ arquivo, como trabalhar nele.
 ## Onde fica cada coisa
 
 - `src/model.ts`: o contrato entre a plataforma e o tema, com o modelo de cada página.
+- `src/routes.ts`: as rotas do Rocket, na ordem do `routes/web.php`. Os testes em
+  `routes.test.ts` são o que o Laravel do Rocket faria com cada pedido: mudou uma rota lá,
+  muda o teste aqui.
 - `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 
 ## Regras
