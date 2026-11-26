@@ -10,6 +10,7 @@ type Scope = { css?: Set<string>; list?: boolean }
 
 const MAX_IDS = 24
 const MAX_ITEMS = 50
+const MAX_RUNS = 100
 const MAX_SECTIONS = 50
 const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, richtext: 20_000, url: 2_000, alt: 300 }
 const PLAIN = 'texto puro e não vazio: o schema não aceita < nem >'
@@ -43,6 +44,35 @@ const isCount = (value: unknown, max: number): value is number => Number.isInteg
 const isId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0
 const unknownKeys = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).filter((key) => !allowed.includes(key))
 const join = (path: string, key: string) => (path ? `${path}.${key}` : key)
+const isLink = (value: unknown): value is string => typeof value === 'string' && value.length <= LENGTH.url && /^(\/(?![/\\])|https:\/\/)\S*$/.test(value)
+
+const BLOCK = 'esperava { "type": "paragraph", "children": [...] } ou { "type": "list", "items": [[...]] }'
+
+function richTextProblem(value: unknown): string | null {
+  if (!Array.isArray(value) || value.length > MAX_ITEMS) return `esperava até ${MAX_ITEMS} blocos: ${BLOCK}`
+  let length = 0
+  const runs = (list: unknown) => {
+    if (!Array.isArray(list) || list.length > MAX_RUNS) return `esperava até ${MAX_RUNS} trechos de texto`
+    for (const run of list) {
+      if (!isObject(run) || typeof run.text !== 'string' || unknownKeys(run, ['text', 'bold', 'italic', 'link']).length > 0) return 'cada trecho é { "text": ..., "bold"?, "italic"?, "link"? }'
+      if (![run.bold, run.italic].every((mark) => mark === undefined || typeof mark === 'boolean')) return 'bold e italic são verdadeiro ou falso'
+      if (run.link !== undefined && !isLink(run.link)) return 'o link do trecho começa com / ou https://'
+      length += run.text.length
+    }
+    return null
+  }
+  for (const block of value) {
+    const problem = !isObject(block)
+      ? BLOCK
+      : block.type === 'paragraph' && unknownKeys(block, ['type', 'children']).length === 0
+        ? runs(block.children)
+        : block.type === 'list' && unknownKeys(block, ['type', 'ordered', 'items']).length === 0 && [undefined, true, false].includes(block.ordered) && Array.isArray(block.items) && block.items.length <= MAX_ITEMS
+          ? (block.items.map(runs).find(Boolean) ?? null)
+          : BLOCK
+    if (problem) return problem
+  }
+  return length > LENGTH.richtext ? `esperava um texto de até ${LENGTH.richtext} caracteres` : null
+}
 
 function isImage(value: unknown) {
   if (!isObject(value) || typeof value.url !== 'string') return false
@@ -60,13 +90,14 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
   if (STORE_DATA.has(setting.type) && (value === null || mode === 'theme')) return value === null ? null : STORE_ONLY
   switch (setting.type) {
     case 'text':
-    case 'textarea':
-    case 'richtext':
-    case 'url': {
+    case 'textarea': {
       const max = LENGTH[setting.type]
-      if (typeof value !== 'string' || value.length > max) return `esperava um texto de até ${max} caracteres`
-      return setting.type !== 'url' || /^(\/(?![/\\])|https:\/\/)\S*$/.test(value) ? null : 'esperava um caminho que começa com / ou um endereço https://'
+      return typeof value === 'string' && value.length <= max ? null : `esperava um texto de até ${max} caracteres`
     }
+    case 'url':
+      return isLink(value) ? null : `esperava um caminho que começa com / ou um endereço https://, de até ${LENGTH.url} caracteres`
+    case 'richtext':
+      return richTextProblem(value)
     case 'number': {
       const min = isFinite(setting.min) ? setting.min : -Infinity
       const max = isFinite(setting.max) ? setting.max : Infinity

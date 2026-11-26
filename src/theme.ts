@@ -21,8 +21,12 @@ type Base<Type extends string> = {
 
 export type Option = { value: string | number; label: string; image?: string }
 
+export type Run = { text: string; bold?: boolean; italic?: boolean; link?: string }
+export type RichText = ({ type: 'paragraph'; children: Run[] } | { type: 'list'; ordered?: boolean; items: Run[][] })[]
+
 export type Setting =
-  | (Base<'text' | 'textarea' | 'richtext'> & { default?: string; placeholder?: string })
+  | (Base<'text' | 'textarea'> & { default?: string; placeholder?: string })
+  | (Base<'richtext'> & { default?: RichText; placeholder?: string })
   | (Base<'number'> & { default?: number; min?: number; max?: number; step?: number; css?: string })
   | (Base<'boolean'> & { default?: boolean })
   | (Base<'select'> & { options: Option[]; default?: string | number; display?: 'dropdown' | 'buttons' | 'images'; css?: string })

@@ -33,7 +33,8 @@ arquivo, como trabalhar nele.
 6. **As URLs das lojas não mudam.** Uma rota trocada quebra links salvos e o que os buscadores
    já indexaram.
 7. **O contrato do tema é JSON.** A API, o editor e o orquestrador leem o tema sem executar o
-   código dele, e o schema só aceita texto puro.
+   código dele, e o schema só aceita texto puro. O texto rico também é JSON, nunca HTML: o tema
+   o desenha com React, que escapa o texto.
 
 ## Código, comentários e commits
 

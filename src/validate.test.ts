@@ -68,7 +68,7 @@ const eleganzio = (): Theme => ({
       pages: ['home'],
       settings: [
         { id: 'image', type: 'image', label: 'Foto' },
-        { id: 'text', type: 'richtext', label: 'Texto', default: '<p>Feita à mão, peça por peça.</p>' },
+        { id: 'text', type: 'richtext', label: 'Texto', default: [{ type: 'paragraph', children: [{ text: 'Feita à mão, ' }, { text: 'peça por peça', bold: true }, { text: '.' }] }] },
         { id: 'link', type: 'url', label: 'Link', default: '/sobre' },
       ],
     },
@@ -416,4 +416,30 @@ test('os valores da loja seguem o tipo de cada campo', () => {
   has(problems, 'pages/home.json', 'sections[3].settings.image', /images\.yampi\.me/)
   has(problems, 'pages/home.json', 'sections[3].settings.link', /caminho/)
   has(problems, 'pages/home.json', 'sections[4].settings.items', /item 0, text/)
+})
+
+test('o texto rico é JSON de parágrafos, listas e trechos marcados, nunca HTML', () => {
+  const problems = (text: unknown) => {
+    const config = store()
+    config.pages.home.sections[3].settings.text = text
+    return validateConfig(eleganzio(), config)
+  }
+  const paragraph = (...children: unknown[]) => ({ type: 'paragraph', children })
+  const at = 'sections[3].settings.text'
+  assert.deepEqual(problems([paragraph({ text: 'Couro ' }, { text: 'legítimo', bold: true }, { text: 'veja', link: '/sobre', italic: true }), { type: 'list', ordered: true, items: [[{ text: 'Um' }], [{ text: 'Dois' }]] }]), [])
+  has(problems('<p>Couro</p>'), 'pages/home.json', at, /blocos/)
+  has(problems([{ type: 'html', html: '<b>Couro</b>' }]), 'pages/home.json', at, /paragraph/)
+  has(problems([paragraph({ text: 'Couro', html: '<b>Couro</b>' })]), 'pages/home.json', at, /trecho/)
+  has(problems([paragraph({ text: 'Couro', link: 'javascript:alert(1)' })]), 'pages/home.json', at, /link/)
+  has(problems([paragraph({ text: 'Couro', bold: 'sim' })]), 'pages/home.json', at, /bold/)
+  has(problems([{ type: 'list', items: [[{ text: 'Um' }], 'Dois'] }]), 'pages/home.json', at, /trechos/)
+  has(problems([paragraph({ text: 'x'.repeat(20_001) })]), 'pages/home.json', at, /20000/)
+  has(
+    broken((theme) => {
+      theme.sections.story.settings[1].default = '<p>Couro</p>'
+    }),
+    'sections/story/schema.json',
+    'settings[1].default',
+    /blocos/,
+  )
 })
