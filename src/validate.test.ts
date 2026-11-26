@@ -259,6 +259,30 @@ test('entradas montadas para enganar o validador viram problemas, sem derrubá-l
   has(validateConfig(eleganzio(), { pages: { home: { sections: [{ id: 'x', type: deep }] } } }), 'pages/home.json', 'sections[0].type', /tipo da seção/)
 })
 
+test('valores que não viram texto nem número e listas sem fim viram problemas, sem derrubar o validador', () => {
+  const opaque = () => ({ valueOf: null, toString: null })
+  let nested: any = { id: 'leaf', type: 'text', label: 'Folha' }
+  for (let level = 0; level < 5000; level++) nested = { id: 'nested', type: 'list', label: 'Lista', fields: [nested] }
+  const problems = broken((theme) => {
+    Object.assign(theme.sections.shelf.settings[3], { min: opaque(), step: opaque() })
+    theme.sections.hero.limit = opaque()
+    theme.sections.perks.settings[0].max = opaque()
+    theme.sections.perks.settings[0].fields.push({ id: opaque(), type: 'text', label: 'X' })
+    theme.sections.perks.settings.push(nested)
+    theme.templates.home.sections[1].settings.columns = 3
+    theme.templates.home.sections[2].settings = { items: [{ icon: 'truck', text: 'Frete' }] }
+  })
+  has(problems, 'sections/shelf/schema.json', 'settings[3].min', /número/)
+  has(problems, 'sections/shelf/schema.json', 'settings[3].step', /número/)
+  has(problems, 'sections/hero/schema.json', 'limit', /de 1/)
+  has(problems, 'sections/perks/schema.json', 'settings[0].max', /de 1/)
+  has(problems, 'sections/perks/schema.json', 'settings[0].fields[2].id', /minúsculas/)
+  has(problems, 'sections/perks/schema.json', 'settings[1].fields[0].type', /lista dentro de lista/)
+  const theme: any = eleganzio()
+  theme.sections.hero.settings[0].max = opaque()
+  assert.deepEqual(validateConfig(theme, store()), [])
+})
+
 test('o tema é conferido até dentro das listas e das opções', () => {
   const problems = broken((theme) => {
     theme.sections.perks.settings[0].default = [{ txt: 'Frete' }]

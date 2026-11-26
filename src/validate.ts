@@ -38,7 +38,8 @@ const STORE_DATA = new Set(['image', 'category', 'product', 'collection', 'produ
 
 const isObject = (value: unknown): value is Record<string, any> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isPlain = (value: unknown) => typeof value === 'string' && value.trim() !== '' && !/[<>]/.test(value)
-const isCount = (value: unknown, max: number) => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max
+const isFinite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const isCount = (value: unknown, max: number): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max
 const isId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0
 const unknownKeys = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).filter((key) => !allowed.includes(key))
 const join = (path: string, key: string) => (path ? `${path}.${key}` : key)
@@ -67,9 +68,12 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
       return setting.type !== 'url' || /^(\/(?![/\\])|https:\/\/)\S*$/.test(value) ? null : 'esperava um caminho que começa com / ou um endereço https://'
     }
     case 'number': {
-      if (typeof value !== 'number' || !Number.isFinite(value) || value < (setting.min ?? -Infinity) || value > (setting.max ?? Infinity)) return 'esperava um número dentro dos limites do campo'
-      const steps = setting.step === undefined ? 0 : (value - (setting.min ?? 0)) / setting.step
-      return Math.abs(steps - Math.round(steps)) < 1e-9 ? null : `esperava um valor em passos de ${setting.step}`
+      const min = isFinite(setting.min) ? setting.min : -Infinity
+      const max = isFinite(setting.max) ? setting.max : Infinity
+      if (!isFinite(value) || value < min || value > max) return 'esperava um número dentro dos limites do campo'
+      const step = isFinite(setting.step) && setting.step > 0 ? setting.step : null
+      const steps = step === null ? 0 : (value - (Number.isFinite(min) ? min : 0)) / step
+      return Math.abs(steps - Math.round(steps)) < 1e-9 ? null : `esperava um valor em passos de ${step}`
     }
     case 'boolean':
       return typeof value === 'boolean' ? null : 'esperava verdadeiro ou falso'
@@ -86,18 +90,18 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
     case 'products':
     case 'banners':
     case 'reviews': {
-      const max = setting.max ?? MAX_IDS
+      const max = isCount(setting.max, MAX_IDS) ? setting.max : MAX_IDS
       return Array.isArray(value) && value.length <= max && value.every(isId) && new Set(value).size === value.length ? null : `esperava até ${max} ids, sem repetir`
     }
     case 'list': {
-      const max = setting.max ?? MAX_ITEMS
+      const max = isCount(setting.max, MAX_ITEMS) ? setting.max : MAX_ITEMS
       if (!Array.isArray(value) || value.length > max || !value.every(isObject)) return `esperava uma lista de até ${max} itens`
-      const fields = (Array.isArray(setting.fields) ? setting.fields : []).filter(isObject)
+      const fields = (Array.isArray(setting.fields) ? setting.fields : []).filter((field) => isObject(field) && typeof field.id === 'string')
       for (const [index, item] of value.entries()) {
         const extra = mode === 'theme' ? unknownKeys(item, fields.map((field) => field.id)) : []
         if (extra.length) return `item ${index}: campo que o schema não declara: ${extra[0]}`
         for (const field of fields)
-          if (Object.hasOwn(item, field.id)) {
+          if (field.type !== 'list' && Object.hasOwn(item, field.id)) {
             const problem = invalid(field, item[field.id], mode)
             if (problem) return `item ${index}, ${field.id}: ${problem}`
           }
@@ -146,9 +150,9 @@ function checkKind(setting: Setting, report: Report, at: string, scope: Scope) {
       break
     }
     case 'number':
-      for (const key of ['min', 'max', 'step'] as const) if (key in setting && !Number.isFinite(setting[key])) fail(key, 'esperava um número')
-      if ((setting.min ?? -Infinity) > (setting.max ?? Infinity)) fail('max', 'max menor que min')
-      if (setting.step !== undefined && !(setting.step > 0)) fail('step', 'esperava um número maior que zero')
+      for (const key of ['min', 'max', 'step'] as const) if (key in setting && !isFinite(setting[key])) fail(key, 'esperava um número')
+      if (isFinite(setting.min) && isFinite(setting.max) && setting.min > setting.max) fail('max', 'max menor que min')
+      if (isFinite(setting.step) && setting.step <= 0) fail('step', 'esperava um número maior que zero')
       break
     case 'collection':
       if ('products' in setting && !isCount(setting.products, MAX_IDS)) fail('products', `de 1 a ${MAX_IDS} produtos`)
@@ -159,7 +163,10 @@ function checkKind(setting: Setting, report: Report, at: string, scope: Scope) {
       if ('max' in setting && !isCount(setting.max, MAX_IDS)) fail('max', `de 1 a ${MAX_IDS}`)
       break
     case 'list':
-      if (scope.list) fail('type', 'lista dentro de lista não vale')
+      if (scope.list) {
+        fail('type', 'lista dentro de lista não vale')
+        break
+      }
       if ('max' in setting && !isCount(setting.max, MAX_ITEMS)) fail('max', `de 1 a ${MAX_ITEMS} itens`)
       if (!Array.isArray(setting.fields) || setting.fields.length === 0) fail('fields', 'esperava ao menos um campo')
       else
@@ -295,7 +302,13 @@ export function validateTheme(theme: ThemeFiles): Problem[] {
     if ('limit' in schema && !isCount(schema.limit, MAX_SECTIONS)) report('limit', `de 1 a ${MAX_SECTIONS}`)
     if ('static' in schema && typeof schema.static !== 'boolean') report('static', 'esperava verdadeiro ou falso')
     checkSettings(schema.settings, report, 'settings')
-    if (pages && Array.isArray(schema.settings)) sections[type] = { ...schema, settings: schema.settings.filter(isObject) } as SectionSchema
+    if (pages && Array.isArray(schema.settings))
+      sections[type] = {
+        ...schema,
+        limit: isCount(schema.limit, MAX_SECTIONS) ? schema.limit : undefined,
+        static: schema.static === true,
+        settings: schema.settings.filter(isObject),
+      } as SectionSchema
   }
 
   for (const page of PAGES) if (!Object.hasOwn(templates, page)) problems.push({ file: `templates/${page}.json`, path: '', message: 'falta o modelo desta página' })
