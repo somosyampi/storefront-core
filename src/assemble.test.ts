@@ -58,6 +58,22 @@ test('o que a loja não devolve sai da página, e o que vem sem ser pedido não 
   assert.equal(shelf.collection, null)
 })
 
+test('a configuração vale como estava na chamada, mesmo que mude enquanto a loja é lida', async () => {
+  const config = store()
+  const [hero, , , story] = config.pages.home.sections.map((section: any) => section.settings)
+  const load: Loader = {
+    ...shop(),
+    banners: async (): Promise<any[]> => {
+      hero.banners.push(12)
+      story.image.url = 'javascript:alert(1)'
+      return [banner(10), banner(11), banner(12)]
+    },
+  }
+  const sections = await settingsOf(eleganzio(), config, 'home', load)
+  assert.deepEqual(sections[0].banners, [banner(10), banner(11)])
+  assert.deepEqual(sections[3].image, { url: 'https://images.yampi.me/assets/stores/eleganzio/couro.jpg', alt: 'Couro' })
+})
+
 test('valor que o tema não aceita volta ao padrão, e seção que o tema não tem ou que não cabe na página sai', async () => {
   const config = store()
   config.settings = { paper: 'red', ink: '#000' }

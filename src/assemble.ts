@@ -35,6 +35,7 @@ function read(settings: Setting[], values: unknown): Values {
 }
 
 export async function assemble(theme: Theme, config: Config, page: PageKind, load: Loader): Promise<Assembled> {
+  config = structuredClone(config)
   const own = config.pages?.[page]
   const instances = (isObject(own) && Array.isArray(own.sections) ? own.sections : theme.templates[page].sections).filter(
     (instance) =>
