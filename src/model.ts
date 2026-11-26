@@ -3,7 +3,7 @@ import type { Facet, ListingState } from '@yampi/store-components/lib/routes'
 import type { CardProduct, Category, Checkout, Flag, Installment, Prices, Question, Ratings, Review, Sku, Variation } from '@yampi/store-components/lib/types'
 import type { Values } from './theme.ts'
 
-export const MODEL_VERSION = 2
+export const MODEL_VERSION = 2 as const
 
 export type Phone = { number: string; formated_number: string }
 
