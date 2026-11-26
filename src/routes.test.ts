@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { resolve, type Route } from './routes.ts'
 
-// Cada caso é o que o Laravel do Rocket faria com o mesmo pedido, na ordem do routes/web.php.
 const CASES: [method: string, path: string, route: Route][] = [
   ['GET', '/', { kind: 'home' }],
   ['GET', '/bolsa-de-couro/p', { kind: 'product', slug: 'bolsa-de-couro' }],
@@ -44,18 +43,15 @@ const CASES: [method: string, path: string, route: Route][] = [
   ['GET', '/a/b/c', { kind: 'category', slug: 'a/b/c' }],
   ['POST', '/api/track', { kind: 'track' }],
   ['POST', '/session', { kind: 'view-session' }],
-  // A ordem decide: estas caem numa rota anterior do arquivo, como no Rocket.
   ['GET', '/.well-known/p', { kind: 'product', slug: '.well-known' }],
   ['GET', '/.well-known/l', { kind: 'well-known-missing' }],
   ['GET', '/promocoes', { kind: 'category', slug: 'promocoes' }],
   ['GET', '/atendimento', { kind: 'category', slug: 'atendimento' }],
   ['GET', '/catalog/search', { kind: 'category', slug: 'catalog/search' }],
   ['GET', '/leads', { kind: 'category', slug: 'leads' }],
-  // Sem rota no método: o caminho sempre existe no GET, por causa da categoria.
   ['POST', '/bolsas', { kind: 'method-not-allowed', allow: ['GET', 'HEAD'] }],
   ['PUT', '/ucp/mcp', { kind: 'method-not-allowed', allow: ['GET', 'HEAD', 'POST', 'DELETE'] }],
   ['OPTIONS', '/catalog/search', { kind: 'options', allow: ['GET', 'HEAD', 'POST'] }],
-  // Pedidos montados para quebrar o roteador.
   ['GET', '/bolsas%0Acarteiras', { kind: 'category', slug: 'bolsas\ncarteiras' }],
   ['PUT', '/.well-known/a%0Ab', { kind: 'well-known-missing' }],
   ['toString', '/bolsas', { kind: 'method-not-allowed', allow: ['GET', 'HEAD'] }],

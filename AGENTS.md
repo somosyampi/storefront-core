@@ -8,9 +8,7 @@ arquivo, como trabalhar nele.
 ## Onde fica cada coisa
 
 - `src/model.ts`: o contrato entre a plataforma e o tema, com o modelo de cada página.
-- `src/routes.ts`: as rotas do Rocket, na ordem do `routes/web.php`. Os testes em
-  `routes.test.ts` são o que o Laravel do Rocket faria com cada pedido: mudou uma rota lá,
-  muda o teste aqui.
+- `src/routes.ts`: as rotas da loja, com os testes em `routes.test.ts`.
 - `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 
 ## Regras
@@ -26,6 +24,8 @@ arquivo, como trabalhar nele.
 4. **Do store-components, só os tipos de `lib/`.** Importar um componente traria React e Next
    para o núcleo. Um tipo que só existe num componente é redefinido aqui, com a mesma forma.
 5. **Nenhuma dependência sem necessidade.**
+6. **As URLs das lojas não mudam.** Uma rota trocada quebra links salvos e o que os buscadores
+   já indexaram.
 
 ## Código, comentários e commits
 

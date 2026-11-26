@@ -1,7 +1,3 @@
-// As rotas do Rocket (routes/web.php), na mesma ordem e com os mesmos parâmetros: a URL de uma loja
-// migrada não muda. Como no Laravel, cada método tem a sua lista, a de GET também vale para HEAD e a
-// categoria aceita qualquer caminho; por isso ela vem por último e um POST desconhecido recebe 405.
-
 export type Method = 'GET' | 'HEAD' | 'POST' | 'DELETE'
 
 export type Route =
@@ -12,7 +8,6 @@ export type Route =
   | { kind: 'sitemap'; name: 'sitemap' | 'products' | 'categories' | 'collections' | 'pages' }
   | { kind: 'manifest' }
   | { kind: 'robots' }
-  /** O mesmo texto em `/agents.md` e em `/llms.txt`. */
   | { kind: 'agents' }
   | { kind: 'cookie-policy' }
   | { kind: 'page'; slug: string }
@@ -23,26 +18,21 @@ export type Route =
   | { kind: 'search-json' }
   | { kind: 'ucp-profile' }
   | { kind: 'api-catalog' }
-  /** O 404 em JSON de qualquer outro `/.well-known`, em qualquer método. */
   | { kind: 'well-known-missing' }
   | { kind: 'catalog'; action: 'search' | 'lookup' | 'product' }
   | { kind: 'mcp' }
-  /** O erro do MCP para GET e DELETE, com status 405. */
   | { kind: 'mcp-rejected' }
   | { kind: 'collection'; slug: string }
   | { kind: 'upload' }
   | { kind: 'promotion'; slug: string }
-  /** A subcategoria vem no mesmo slug: `bolsas/carteiras`. */
   | { kind: 'category'; slug: string }
   | { kind: 'track' }
   | { kind: 'view-session' }
-  /** O caminho existe em outros métodos: OPTIONS responde 200 com eles, o resto responde 405. */
   | { kind: 'options'; allow: Method[] }
   | { kind: 'method-not-allowed'; allow: Method[] }
 
 type Rule = [pattern: RegExp, route: (...params: string[]) => Route]
 
-// A flag s, como nas rotas compiladas do Laravel: um %0A decodificado ainda é caminho.
 const WELL_KNOWN: Rule = [/^\/\.well-known\/.*$/s, () => ({ kind: 'well-known-missing' })]
 const MCP_REJECTED: Rule = [/^\/ucp\/mcp$/, () => ({ kind: 'mcp-rejected' })]
 
@@ -102,9 +92,7 @@ const decode = (path: string) => {
 }
 
 export function resolve(method: string, pathname: string): Route {
-  // Como o UriValidator do Laravel: a barra no fim não conta, e o caminho é comparado decodificado.
   const path = decode(pathname.replace(/\/+$/, '') || '/')
-  // O método chega como o cliente mandou: um nome como toString não pode achar o que o objeto herda.
   const found = match(Object.hasOwn(RULES, method) ? RULES[method as Method] : [WELL_KNOWN], path)
   if (found) return found
   const allow = (Object.keys(RULES) as Method[]).filter((other) => other !== method && match(RULES[other], path))
