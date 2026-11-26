@@ -329,10 +329,17 @@ test('o preset só preenche configurações globais, com valores válidos', () =
 
 test('a configuração de uma loja passa, com valor antigo que o tema já não declara', () => assert.deepEqual(validateConfig(eleganzio(), store()), []))
 
-test('a seção fixa fica onde o tema a pôs e não se esconde', () => {
-  const moved = store()
-  moved.pages.product.sections.reverse()
-  has(validateConfig(eleganzio(), moved), 'pages/product.json', 'sections[1]', /fixa/)
+test('a seção fixa não sai nem se esconde, e as fixas mantêm entre si a ordem do modelo', () => {
+  const above = store()
+  above.pages.product.sections.reverse()
+  assert.deepEqual(validateConfig(eleganzio(), above), [])
+  const theme = eleganzio()
+  theme.sections.reviews = { name: 'Avaliações', pages: ['product'], static: true, settings: [] }
+  theme.templates.product.sections.push({ id: 'reviews', type: 'reviews' })
+  assert.deepEqual(validateTheme(theme), [])
+  const product = (...sections: object[]) => validateConfig(theme, { pages: { product: { sections } } })
+  has(product({ id: 'reviews', type: 'reviews' }, { id: 'main', type: 'product-main' }), 'pages/product.json', 'sections', /ordem do modelo/)
+  has(product({ id: 'main', type: 'product-main' }, { id: 'reviews', type: 'reviews' }, { id: 'more', type: 'reviews' }), 'pages/product.json', 'sections[2]', /não está no modelo/)
   has(validateConfig(eleganzio(), { pages: { product: { sections: [{ id: 'perks', type: 'perks' }] } } }), 'pages/product.json', 'sections', /falta a seção fixa main/)
   has(validateConfig(eleganzio(), { pages: { product: { sections: [{ id: 'main', type: 'perks' }] } } }), 'pages/product.json', 'sections', /falta a seção fixa main/)
   has(validateConfig(eleganzio(), { pages: { listing: { sections: [{ id: 'main', type: 'listing-main', hidden: true }] } } }), 'pages/listing.json', 'sections[0].hidden', /não se esconde/)

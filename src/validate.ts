@@ -237,14 +237,22 @@ function checkSections(sections: Record<string, SectionSchema>, page: PageKind, 
     if (schema.limit !== undefined && count > schema.limit) report(`${at}.type`, `${instance.type} vai no máximo ${schema.limit} vez(es) por página`)
     if (typeof (instance.hidden ?? false) !== 'boolean') report(`${at}.hidden`, 'esperava verdadeiro ou falso')
     else if (schema.static && instance.hidden) report(`${at}.hidden`, 'seção fixa não se esconde')
-    const fixed = template?.sections[index]
-    if (mode === 'store' && schema.static && (fixed?.id !== instance.id || fixed?.type !== instance.type)) report(at, `${instance.type} é fixa: fica onde o tema a pôs`)
     checkValues(schema.settings, instance.settings, report, `${at}.settings`, mode)
   })
-  if (mode === 'store')
-    for (const fixed of template?.sections ?? [])
-      if (Object.hasOwn(sections, fixed.type) && sections[fixed.type].static && !list.some((instance) => isObject(instance) && instance.id === fixed.id && instance.type === fixed.type))
-        report('sections', `falta a seção fixa ${fixed.id}`)
+  if (mode === 'store' && template) {
+    const fixed = (instances: unknown[]) =>
+      instances.flatMap((instance, index) =>
+        isObject(instance) && typeof instance.id === 'string' && typeof instance.type === 'string' && Object.hasOwn(sections, instance.type) && sections[instance.type].static
+          ? [{ key: `${instance.type}:${instance.id}`, id: instance.id, index }]
+          : [],
+      )
+    const expected = fixed(template.sections)
+    const actual = fixed(list)
+    for (const { key, id } of expected) if (!actual.some((item) => item.key === key)) report('sections', `falta a seção fixa ${id}`)
+    for (const { key, id, index } of actual) if (!expected.some((item) => item.key === key)) report(`sections[${index}]`, `a seção fixa ${id} não está no modelo`)
+    const order = (items: { key: string }[], other: { key: string }[]) => items.flatMap(({ key }) => (other.some((item) => item.key === key) ? [key] : [])).join()
+    if (order(actual, expected) !== order(expected, actual)) report('sections', 'as seções fixas ficam na ordem do modelo')
+  }
 }
 
 function checkManifest(manifest: unknown, report: Report) {
