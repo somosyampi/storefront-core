@@ -1,0 +1,51 @@
+export const PAGES = ['home', 'product', 'listing', 'page'] as const
+export type PageKind = (typeof PAGES)[number]
+
+export const DIRECTIVES = ['connect', 'font', 'frame', 'img', 'media', 'script'] as const
+export type Directive = (typeof DIRECTIVES)[number]
+
+export const IMAGE_HOSTS = ['images.yampi.me', 'king-assets.yampi.me']
+
+export type Manifest = { name: string; version: string; model: number; hosts?: Partial<Record<Directive, string[]>> }
+
+type Primitive = string | number | boolean
+
+type Base<Type extends string> = {
+  id: string
+  type: Type
+  label: string
+  help?: string
+  group?: string
+  visible_if?: Record<string, Primitive | Primitive[]>
+}
+
+export type Option = { value: string | number; label: string; image?: string }
+
+export type Setting =
+  | (Base<'text' | 'textarea' | 'richtext'> & { default?: string; placeholder?: string })
+  | (Base<'number'> & { default?: number; min?: number; max?: number; step?: number; css?: string })
+  | (Base<'boolean'> & { default?: boolean })
+  | (Base<'select'> & { options: Option[]; default?: string | number; display?: 'dropdown' | 'buttons' | 'images'; css?: string })
+  | (Base<'color'> & { default?: string; css?: string })
+  | (Base<'url'> & { default?: string })
+  | Base<'image' | 'category' | 'product'>
+  | (Base<'collection'> & { products?: number })
+  | (Base<'products' | 'banners' | 'reviews'> & { max?: number })
+  | (Base<'list'> & { fields: Setting[]; max?: number; default?: Values[] })
+
+export type SectionSchema = { name: string; icon?: string; pages: PageKind[]; limit?: number; static?: boolean; settings: Setting[] }
+
+export type Values = Record<string, unknown>
+export type SectionInstance = { id: string; type: string; settings?: Values; hidden?: boolean }
+export type Template = { sections: SectionInstance[] }
+export type Preset = { name: string; settings: Values }
+
+export type Theme = {
+  manifest: Manifest
+  settings: Setting[]
+  sections: Record<string, SectionSchema>
+  templates: Record<PageKind, Template>
+  presets?: Record<string, Preset>
+}
+
+export type Config = { settings?: Values; pages?: Partial<Record<PageKind, Template>> }

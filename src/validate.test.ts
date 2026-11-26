@@ -1,0 +1,285 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Theme } from './theme.ts'
+import { validateConfig, validateTheme, type Problem } from './validate.ts'
+
+const eleganzio = (): Theme => ({
+  manifest: { name: 'Eleganzio', version: '1.0.0', model: 1, hosts: { frame: ['https://www.youtube-nocookie.com'] } },
+  settings: [
+    { id: 'paper', type: 'color', label: 'Fundo', group: 'Cores', default: '#fff', css: '--paper' },
+    { id: 'ink', type: 'color', label: 'Texto', group: 'Cores', default: '#171614', css: '--ink' },
+    { id: 'notice', type: 'text', label: 'Aviso no topo', group: 'Cabeçalho', placeholder: 'Frete grátis acima de R$ 299' },
+    { id: 'notice_only_home', type: 'boolean', label: 'Aviso só na home', group: 'Cabeçalho', default: false },
+  ],
+  sections: {
+    hero: { name: 'Banner principal', icon: 'image', pages: ['home'], limit: 1, settings: [{ id: 'banners', type: 'banners', label: 'Banners', max: 6 }] },
+    shelf: {
+      name: 'Vitrine de coleção',
+      icon: 'grid',
+      pages: ['home'],
+      limit: 4,
+      settings: [
+        { id: 'title', type: 'text', label: 'Título', group: 'Conteúdo', default: 'Novidades' },
+        { id: 'collection', type: 'collection', label: 'Coleção', group: 'Conteúdo', products: 8 },
+        {
+          id: 'layout',
+          type: 'select',
+          label: 'Estilo',
+          group: 'Aparência',
+          default: 'carousel',
+          display: 'buttons',
+          options: [
+            { value: 'carousel', label: 'Carrossel' },
+            { value: 'grid', label: 'Grade' },
+          ],
+        },
+        { id: 'columns', type: 'number', label: 'Colunas no desktop', group: 'Aparência', default: 4, min: 2, max: 6, visible_if: { layout: 'grid' } },
+      ],
+    },
+    perks: {
+      name: 'Vantagens',
+      icon: 'star',
+      pages: ['home', 'product'],
+      settings: [
+        {
+          id: 'items',
+          type: 'list',
+          label: 'Itens',
+          max: 4,
+          fields: [
+            {
+              id: 'icon',
+              type: 'select',
+              label: 'Ícone',
+              options: [
+                { value: 'truck', label: 'Caminhão' },
+                { value: 'card', label: 'Cartão' },
+              ],
+            },
+            { id: 'text', type: 'text', label: 'Texto' },
+          ],
+          default: [{ icon: 'truck', text: 'Frete grátis acima de R$ 299' }],
+        },
+      ],
+    },
+    story: {
+      name: 'História',
+      icon: 'text',
+      pages: ['home'],
+      settings: [
+        { id: 'image', type: 'image', label: 'Foto' },
+        { id: 'text', type: 'richtext', label: 'Texto', default: '<p>Feita à mão, peça por peça.</p>' },
+        { id: 'link', type: 'url', label: 'Link', default: '/sobre' },
+      ],
+    },
+    'product-main': { name: 'Produto', pages: ['product'], static: true, settings: [{ id: 'zoom', type: 'boolean', label: 'Zoom na foto', default: true }] },
+    'listing-main': { name: 'Vitrine', pages: ['listing'], static: true, settings: [] },
+    'page-content': { name: 'Conteúdo', pages: ['page'], static: true, settings: [] },
+  },
+  templates: {
+    home: {
+      sections: [
+        { id: 'hero', type: 'hero' },
+        { id: 'shelf', type: 'shelf', settings: { title: 'Mais vendidos' } },
+        { id: 'perks', type: 'perks' },
+        { id: 'story', type: 'story' },
+      ],
+    },
+    product: {
+      sections: [
+        { id: 'main', type: 'product-main' },
+        { id: 'perks', type: 'perks' },
+      ],
+    },
+    listing: { sections: [{ id: 'main', type: 'listing-main' }] },
+    page: { sections: [{ id: 'main', type: 'page-content' }] },
+  },
+  presets: { escuro: { name: 'Escuro', settings: { paper: '#14120f', ink: '#f3efe8' } } },
+})
+
+const store = (): any => ({
+  settings: { paper: '#14120f', notice: 'Frete grátis <3', removed_in_new_version: 1 },
+  pages: {
+    home: {
+      sections: [
+        { id: 'hero', type: 'hero', settings: { banners: [10, 11] } },
+        { id: 'k3j9x', type: 'shelf', settings: { title: 'Bolsas', collection: 42, layout: 'grid', columns: 3 }, hidden: false },
+        { id: 'perks', type: 'perks', settings: { items: [{ icon: 'card', text: 'Até 6x sem juros' }] } },
+        { id: 'story', type: 'story', settings: { image: { url: 'https://images.yampi.me/assets/stores/eleganzio/couro.jpg', alt: 'Couro' }, link: '/bolsas' } },
+      ],
+    },
+    product: {
+      sections: [
+        { id: 'main', type: 'product-main', settings: { zoom: false } },
+        { id: 'perks', type: 'perks', hidden: true },
+      ],
+    },
+  },
+})
+
+const broken = (change: (theme: any) => void) => {
+  const theme = eleganzio()
+  change(theme)
+  return validateTheme(theme)
+}
+
+const has = (problems: Problem[], file: string, path: string, message: RegExp) =>
+  assert.ok(
+    problems.some((problem) => problem.file === file && problem.path === path && message.test(problem.message)),
+    `faltou ${file} ${path} ${message}; veio:\n${problems.map((problem) => `${problem.file} ${problem.path}: ${problem.message}`).join('\n')}`,
+  )
+
+test('o tema de exemplo passa', () => assert.deepEqual(validateTheme(eleganzio()), []))
+
+test('o manifesto pede versão semântica, o modelo da plataforma e origens https', () => {
+  const problems = broken((theme) => {
+    theme.manifest.version = '1.0'
+    theme.manifest.model = 2
+    theme.manifest.hosts = { frame: ['http://youtube.com'], iframe: [] }
+  })
+  has(problems, 'theme.json', 'version', /1\.4\.0/)
+  has(problems, 'theme.json', 'model', /modelo 1/)
+  has(problems, 'theme.json', 'hosts.frame', /https/)
+  has(problems, 'theme.json', 'hosts.iframe', /use connect/)
+})
+
+test('o schema só aceita texto puro', () => {
+  const problems = broken((theme) => {
+    theme.sections.shelf.settings[0].label = '<b>Título</b>'
+    theme.sections.shelf.settings[2].options[1].label = 'Grade <3'
+  })
+  has(problems, 'sections/shelf/schema.json', 'settings[0].label', /texto puro/)
+  has(problems, 'sections/shelf/schema.json', 'settings[2].options[1].label', /texto puro/)
+})
+
+test('cada campo tem id único, tipo conhecido e só as chaves do tipo', () => {
+  const problems = broken((theme) => {
+    const settings = theme.sections.shelf.settings
+    settings[1].id = 'title'
+    settings[1].default = 123
+    settings[0].defualt = 'Novidades'
+    settings.push({ id: 'Cor', type: 'colour', label: 'Cor' })
+  })
+  has(problems, 'sections/shelf/schema.json', 'settings[1].id', /repetido/)
+  has(problems, 'sections/shelf/schema.json', 'settings[1].default', /dado da loja/)
+  has(problems, 'sections/shelf/schema.json', 'settings[0].defualt', /não usa/)
+  has(problems, 'sections/shelf/schema.json', 'settings[4].id', /minúsculas/)
+  has(problems, 'sections/shelf/schema.json', 'settings[4].type', /desconhecido/)
+})
+
+test('o default precisa valer para o campo', () => {
+  const problems = broken((theme) => {
+    theme.sections.shelf.settings[2].default = 'list'
+    theme.sections.shelf.settings[3].default = 9
+    theme.settings[0].default = 'branco'
+    theme.sections.perks.settings[0].default = [{ icon: 'rocket' }]
+    theme.sections.story.settings[2].default = 'javascript:alert(1)'
+  })
+  has(problems, 'sections/shelf/schema.json', 'settings[2].default', /opções/)
+  has(problems, 'sections/shelf/schema.json', 'settings[3].default', /limites/)
+  has(problems, 'config/settings_schema.json', '[0].default', /hexadecimal/)
+  has(problems, 'sections/perks/schema.json', 'settings[0].default', /item 0, icon/)
+  has(problems, 'sections/story/schema.json', 'settings[2].default', /caminho/)
+})
+
+test('visible_if aponta para outro campo booleano ou de opções, com um valor que ele aceita', () => {
+  const problems = broken((theme) => {
+    const settings = theme.sections.shelf.settings
+    settings[3].visible_if = { layout: 'list' }
+    settings[0].visible_if = { collection: 1 }
+    settings[1].visible_if = "layout == 'grid'"
+  })
+  has(problems, 'sections/shelf/schema.json', 'settings[3].visible_if.layout', /não aceita/)
+  has(problems, 'sections/shelf/schema.json', 'settings[0].visible_if.collection', /booleano ou de opções/)
+  has(problems, 'sections/shelf/schema.json', 'settings[1].visible_if', /"campo": valor/)
+})
+
+test('css só nas configurações globais, em cor, número ou opções, com variável única', () => {
+  const problems = broken((theme) => {
+    theme.settings[1].css = '--paper'
+    theme.settings[2].css = '--notice'
+    theme.settings.push({ id: 'accent', type: 'color', label: 'Destaque', css: 'accent' })
+    theme.settings.push({ id: 'font', type: 'select', label: 'Fonte', css: '--font', options: [{ value: 'Didot;}body{display:none', label: 'Didot' }] })
+    theme.sections.shelf.settings[2].css = '--layout'
+  })
+  has(problems, 'config/settings_schema.json', '[1].css', /repetida/)
+  has(problems, 'config/settings_schema.json', '[2].css', /não usa/)
+  has(problems, 'config/settings_schema.json', '[4].css', /variável CSS/)
+  has(problems, 'config/settings_schema.json', '[5].options', /não aceitam/)
+  has(problems, 'sections/shelf/schema.json', 'settings[2].css', /globais/)
+})
+
+test('a lista leva campos e não leva outra lista', () => {
+  const problems = broken((theme) => {
+    theme.sections.perks.settings[0].fields.push({ id: 'links', type: 'list', label: 'Links', fields: [{ id: 'url', type: 'url', label: 'Link' }] })
+    theme.sections.perks.settings.push({ id: 'empty', type: 'list', label: 'Vazia', fields: [] })
+  })
+  has(problems, 'sections/perks/schema.json', 'settings[0].fields[2].type', /lista dentro de lista/)
+  has(problems, 'sections/perks/schema.json', 'settings[1].fields', /ao menos um campo/)
+})
+
+test('a seção declara páginas conhecidas e um limite positivo', () => {
+  const problems = broken((theme) => {
+    theme.sections.hero.pages = ['checkout']
+    theme.sections.hero.limit = 0
+  })
+  has(problems, 'sections/hero/schema.json', 'pages', /home, product/)
+  has(problems, 'sections/hero/schema.json', 'limit', /de 1/)
+})
+
+test('os modelos usam seções do tema, nas páginas e na quantidade que elas aceitam', () => {
+  const problems = broken((theme) => {
+    delete theme.templates.page
+    theme.templates.listing.sections = []
+    theme.templates.home.sections.push({ id: 'hero', type: 'hero' }, { id: 'faq', type: 'faq' })
+    theme.templates.product.sections.push({ id: 'shelf', type: 'shelf' })
+    theme.templates.home.sections[1].settings.collection = 42
+  })
+  has(problems, 'templates/page.json', '', /falta o modelo/)
+  has(problems, 'templates/listing.json', 'sections', /falta a seção fixa listing-main/)
+  has(problems, 'templates/home.json', 'sections[4].id', /repetido/)
+  has(problems, 'templates/home.json', 'sections[4].type', /no máximo 1/)
+  has(problems, 'templates/home.json', 'sections[5].type', /não tem a seção faq/)
+  has(problems, 'templates/product.json', 'sections[2].type', /não vale em product/)
+  has(problems, 'templates/home.json', 'sections[1].settings.collection', /dados da loja/)
+})
+
+test('o preset só preenche configurações globais, com valores válidos', () => {
+  const problems = broken((theme) => {
+    theme.presets.escuro.settings.paper = 'preto'
+    theme.presets.escuro.settings.font = 'Didot'
+    theme.presets.Claro = { name: 'Claro', settings: {} }
+  })
+  has(problems, 'config/presets/escuro.json', 'settings.paper', /hexadecimal/)
+  has(problems, 'config/presets/escuro.json', 'settings.font', /não declara/)
+  has(problems, 'config/presets/Claro.json', '', /nome do arquivo/)
+})
+
+test('a configuração de uma loja passa, com valor antigo que o tema já não declara', () => assert.deepEqual(validateConfig(eleganzio(), store()), []))
+
+test('a seção fixa fica onde o tema a pôs e não se esconde', () => {
+  const moved = store()
+  moved.pages.product.sections.reverse()
+  has(validateConfig(eleganzio(), moved), 'pages/product.json', 'sections[1]', /fixa/)
+  has(validateConfig(eleganzio(), { pages: { product: { sections: [{ id: 'perks', type: 'perks' }] } } }), 'pages/product.json', 'sections', /falta a seção fixa main/)
+  has(validateConfig(eleganzio(), { pages: { listing: { sections: [{ id: 'main', type: 'listing-main', hidden: true }] } } }), 'pages/listing.json', 'sections[0].hidden', /não se esconde/)
+})
+
+test('os valores da loja seguem o tipo de cada campo', () => {
+  const config = store()
+  const [hero, shelf, , story] = config.pages.home.sections
+  config.settings.paper = 'red'
+  hero.settings.banners = [10, 10]
+  shelf.settings.collection = 'bolsas'
+  shelf.settings.columns = 12
+  story.settings = { image: { url: 'https://outro.site/couro.jpg' }, link: 'javascript:alert(1)' }
+  config.pages.home.sections.push({ id: 'p1', type: 'perks', settings: { items: [{ icon: 'card', text: 1 }] } })
+  const problems = validateConfig(eleganzio(), config)
+  has(problems, 'settings.json', 'paper', /hexadecimal/)
+  has(problems, 'pages/home.json', 'sections[0].settings.banners', /sem repetir/)
+  has(problems, 'pages/home.json', 'sections[1].settings.collection', /id de um item/)
+  has(problems, 'pages/home.json', 'sections[1].settings.columns', /limites/)
+  has(problems, 'pages/home.json', 'sections[3].settings.image', /images\.yampi\.me/)
+  has(problems, 'pages/home.json', 'sections[3].settings.link', /caminho/)
+  has(problems, 'pages/home.json', 'sections[4].settings.items', /item 0, text/)
+})

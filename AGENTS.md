@@ -11,6 +11,10 @@ arquivo, como trabalhar nele.
 - `src/routes.ts`: as rotas da loja, com os testes em `routes.test.ts`.
 - `src/redirects.ts`: as páginas que consultam os redirecionamentos do lojista e a chave e a tag
   de cada caminho, as mesmas para quem lê e para quem grava.
+- `src/theme.ts`: o contrato do tema: manifesto, campos, seções, modelos de página, presets e a
+  configuração de cada loja.
+- `src/validate.ts`: as regras desse contrato, as mesmas no CLI, na CI do tema, no orquestrador e
+  no editor.
 - `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 
 ## Regras
@@ -28,6 +32,8 @@ arquivo, como trabalhar nele.
 5. **Nenhuma dependência sem necessidade.**
 6. **As URLs das lojas não mudam.** Uma rota trocada quebra links salvos e o que os buscadores
    já indexaram.
+7. **O contrato do tema é JSON.** A API, o editor e o orquestrador leem o tema sem executar o
+   código dele, e o schema só aceita texto puro.
 
 ## Código, comentários e commits
 
