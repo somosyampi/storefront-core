@@ -8,11 +8,14 @@ type Report = (path: string, message: string) => void
 type Mode = 'theme' | 'store'
 type Scope = { css?: Set<string>; list?: boolean }
 
-const MAX_IDS = 24
-const MAX_ITEMS = 50
-const MAX_RUNS = 100
-const MAX_SECTIONS = 50
-const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, richtext: 20_000, url: 2_000, alt: 300 }
+export const MAX_IDS = 24
+export const MAX_ITEMS = 50
+export const MAX_RUNS = 100
+export const MAX_SECTIONS = 50
+export const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, richtext: 20_000, url: 2_000, alt: 300 }
+export const LINK = /^(\/(?![/\\])|https:\/\/)\S*$/
+export const COLOR = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
+export const SECTION_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 const PLAIN = 'texto puro e não vazio: o schema não aceita < nem >'
 const STORE_ONLY = 'o tema não conhece os dados da loja: este campo fica para o lojista'
 
@@ -44,7 +47,7 @@ const isCount = (value: unknown, max: number): value is number => Number.isInteg
 const isId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0
 const unknownKeys = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).filter((key) => !allowed.includes(key))
 const join = (path: string, key: string) => (path ? `${path}.${key}` : key)
-const isLink = (value: unknown): value is string => typeof value === 'string' && value.length <= LENGTH.url && /^(\/(?![/\\])|https:\/\/)\S*$/.test(value)
+const isLink = (value: unknown): value is string => typeof value === 'string' && value.length <= LENGTH.url && LINK.test(value)
 
 const BLOCK = 'esperava { "type": "paragraph", "children": [...] } ou { "type": "list", "items": [[...]] }'
 
@@ -111,7 +114,7 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
     case 'select':
       return Array.isArray(setting.options) && setting.options.some((option) => option?.value === value) ? null : 'esperava o valor de uma das opções'
     case 'color':
-      return typeof value === 'string' && /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value) ? null : 'esperava uma cor hexadecimal, como #171614'
+      return typeof value === 'string' && COLOR.test(value) ? null : 'esperava uma cor hexadecimal, como #171614'
     case 'image':
       return isImage(value) ? null : `esperava uma imagem de ${IMAGE_HOSTS.join(' ou ')}`
     case 'category':
@@ -265,7 +268,7 @@ function checkSections(sections: Record<string, SectionSchema>, page: PageKind, 
   list.forEach((instance, index) => {
     const at = `sections[${index}]`
     if (!isObject(instance)) return report(at, 'esperava uma seção')
-    if (typeof instance.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(instance.id)) report(`${at}.id`, 'até 64 letras minúsculas, números e -')
+    if (typeof instance.id !== 'string' || !SECTION_ID.test(instance.id)) report(`${at}.id`, 'até 64 letras minúsculas, números e -')
     else if (ids.has(instance.id)) report(`${at}.id`, `id repetido: ${instance.id}`)
     else ids.add(instance.id)
     for (const key of unknownKeys(instance, ['id', 'type', 'settings', 'hidden'])) report(`${at}.${key}`, 'a seção não usa esta chave')
