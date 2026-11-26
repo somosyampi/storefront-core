@@ -1,9 +1,9 @@
-import type { Block, Chrome, Curated } from '@yampi/store-components/lib/home'
 import type { Cashback, Combo, Kit, Tier } from '@yampi/store-components/lib/offers'
 import type { Facet, ListingState } from '@yampi/store-components/lib/routes'
 import type { CardProduct, Category, Checkout, Flag, Installment, Prices, Question, Ratings, Review, Sku, Variation } from '@yampi/store-components/lib/types'
+import type { Values } from './theme.ts'
 
-export const MODEL_VERSION = 1
+export const MODEL_VERSION = 2
 
 export type Phone = { number: string; formated_number: string }
 
@@ -48,13 +48,6 @@ export type ListingPage = {
   siteUrl?: string
 }
 
-export type HomePage = {
-  blocks: Block[]
-  shelf: CardProduct[]
-  picks: Record<number, (Curated & { prices: Prices })[]>
-  collections: { id: number; name: string; slug: string }[]
-}
-
 export type Sibling = Pick<CardProduct, 'id' | 'name' | 'slug' | 'images'>
 
 export type ProductPage = {
@@ -85,15 +78,22 @@ export type ProductPage = {
 
 export type ContentPage = { name: string; html: string }
 
+export type ImageValue = { url: string; alt: string }
+export type CategoryValue = { id: number; name: string; slug: string }
+export type CollectionValue = { id: number; name: string; slug: string; products: CardProduct[] }
+export type ReviewValue = Review & { id: number }
+export type SectionModel<Settings extends Values = Values> = { id: string; type: string; settings: Settings }
+
 export type Model = {
   version: typeof MODEL_VERSION
   store: Store
-  chrome: Chrome
+  settings: Values
+  sections: SectionModel[]
   searchUrl: string
   siteUrl: string
 } & (
   | { page: 'listing'; listing: ListingPage }
-  | { page: 'home'; home: HomePage }
+  | { page: 'home' }
   | { page: 'product'; product: ProductPage }
   | { page: 'content'; content: ContentPage }
   | { page: 'search-empty' }

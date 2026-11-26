@@ -1,0 +1,111 @@
+import type { Banner } from '@yampi/store-components/lib/home'
+import type { CardProduct } from '@yampi/store-components/lib/types'
+import type { CategoryValue, CollectionValue, ReviewValue, SectionModel } from './model.ts'
+import type { Config, PageKind, Setting, Theme, Values } from './theme.ts'
+import { valueProblem } from './validate.ts'
+
+export type Loader = {
+  categories(ids: number[]): Promise<CategoryValue[]>
+  collections(ids: number[], products: number): Promise<CollectionValue[]>
+  products(ids: number[]): Promise<CardProduct[]>
+  banners(ids: number[]): Promise<Banner[]>
+  reviews(ids: number[]): Promise<ReviewValue[]>
+}
+
+export type Assembled = { settings: Values; sections: SectionModel[]; css: string }
+
+type Kind = keyof Loader
+
+const KINDS: Partial<Record<Setting['type'], Kind>> = { category: 'categories', collection: 'collections', product: 'products', products: 'products', banners: 'banners', reviews: 'reviews' }
+const LISTS = new Set(['richtext', 'products', 'banners', 'reviews', 'list'])
+const COLLECTION_PRODUCTS = 8
+
+const isObject = (value: unknown): value is Record<string, any> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function read(settings: Setting[], values: unknown): Values {
+  const source = isObject(values) ? values : {}
+  return Object.fromEntries(
+    settings.map((setting) => {
+      const given = Object.hasOwn(source, setting.id) ? source[setting.id] : undefined
+      const fallback = (setting as { default?: unknown }).default ?? (LISTS.has(setting.type) ? [] : null)
+      const value = given !== undefined && given !== null && valueProblem(setting, given) === null ? given : fallback
+      return [setting.id, setting.type === 'list' ? (value as Values[]).map((item) => read(setting.fields, item)) : value]
+    }),
+  )
+}
+
+export async function assemble(theme: Theme, config: Config, page: PageKind, load: Loader): Promise<Assembled> {
+  config = structuredClone(config)
+  const own = config.pages?.[page]
+  const instances = (isObject(own) && Array.isArray(own.sections) ? own.sections : theme.templates[page].sections).filter(
+    (instance) =>
+      isObject(instance) &&
+      typeof instance.id === 'string' &&
+      typeof instance.type === 'string' &&
+      Object.hasOwn(theme.sections, instance.type) &&
+      theme.sections[instance.type].pages.includes(page) &&
+      (instance.hidden !== true || theme.sections[instance.type].static === true),
+  )
+  const globals = read(theme.settings, config.settings)
+  const sections = instances.map(({ id, type, settings }) => ({ id, type, schema: theme.sections[type], values: read(theme.sections[type].settings, settings) }))
+
+  const wanted: Record<Kind, Set<number>> = { categories: new Set(), collections: new Set(), products: new Set(), banners: new Set(), reviews: new Set() }
+  let size = 0
+  const collect = (settings: Setting[], values: Values) => {
+    for (const setting of settings) {
+      const value = values[setting.id]
+      if (setting.type === 'list') for (const item of value as Values[]) collect(setting.fields, item)
+      const kind = KINDS[setting.type]
+      if (!kind || value === null) continue
+      for (const id of Array.isArray(value) ? value : [value]) wanted[kind].add(id as number)
+      if (setting.type === 'collection') size = Math.max(size, setting.products ?? COLLECTION_PRODUCTS)
+    }
+  }
+  collect(theme.settings, globals)
+  for (const section of sections) collect(section.schema.settings, section.values)
+
+  const lookup = async <Item extends { id: number }>(kind: Kind, fetch: (ids: number[]) => Promise<Item[]>) =>
+    new Map((wanted[kind].size ? await fetch([...wanted[kind]]) : []).map((item) => [item.id, item]))
+  const [categories, collections, products, banners, reviews] = await Promise.all([
+    lookup('categories', (ids) => load.categories(ids)),
+    lookup('collections', (ids) => load.collections(ids, size)),
+    lookup('products', (ids) => load.products(ids)),
+    lookup('banners', (ids) => load.banners(ids)),
+    lookup('reviews', (ids) => load.reviews(ids)),
+  ])
+  const found: Record<Kind, Map<number, unknown>> = { categories, collections, products, banners, reviews }
+
+  const resolve = (settings: Setting[], values: Values): Values => Object.fromEntries(settings.map((setting) => [setting.id, value(setting, values[setting.id])]))
+  const value = (setting: Setting, raw: unknown): unknown => {
+    if (raw === null) return null
+    switch (setting.type) {
+      case 'image': {
+        const { url, alt } = raw as { url: string; alt?: string }
+        return { url, alt: alt ?? '' }
+      }
+      case 'category':
+      case 'product':
+        return found[KINDS[setting.type]!].get(raw as number) ?? null
+      case 'collection': {
+        const collection = collections.get(raw as number)
+        return collection ? { ...collection, products: collection.products.slice(0, setting.products ?? COLLECTION_PRODUCTS) } : null
+      }
+      case 'products':
+      case 'banners':
+      case 'reviews':
+        return (raw as number[]).flatMap((id) => found[KINDS[setting.type]!].get(id) ?? [])
+      case 'list':
+        return (raw as Values[]).map((item) => resolve(setting.fields, item))
+      default:
+        return raw
+    }
+  }
+
+  const settings = resolve(theme.settings, globals)
+  const tokens = theme.settings.flatMap((setting) => ('css' in setting && setting.css && settings[setting.id] !== null ? [`${setting.css}:${settings[setting.id]}`] : []))
+  return {
+    settings,
+    sections: sections.map(({ id, type, schema, values }) => ({ id, type, settings: resolve(schema.settings, values) })),
+    css: tokens.length ? `:root{${tokens.join(';')}}` : '',
+  }
+}

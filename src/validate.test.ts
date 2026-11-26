@@ -1,121 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Theme } from './theme.ts'
+import { eleganzio, store } from './fixtures.test.ts'
 import { validateConfig, validateTheme, type Problem } from './validate.ts'
-
-const eleganzio = (): Theme => ({
-  manifest: { name: 'Eleganzio', version: '1.0.0', model: 1, hosts: { frame: ['https://www.youtube-nocookie.com'] } },
-  settings: [
-    { id: 'paper', type: 'color', label: 'Fundo', group: 'Cores', default: '#fff', css: '--paper' },
-    { id: 'ink', type: 'color', label: 'Texto', group: 'Cores', default: '#171614', css: '--ink' },
-    { id: 'notice', type: 'text', label: 'Aviso no topo', group: 'Cabeçalho', placeholder: 'Frete grátis acima de R$ 299' },
-    { id: 'notice_only_home', type: 'boolean', label: 'Aviso só na home', group: 'Cabeçalho', default: false },
-  ],
-  sections: {
-    hero: { name: 'Banner principal', icon: 'image', pages: ['home'], limit: 1, settings: [{ id: 'banners', type: 'banners', label: 'Banners', max: 6 }] },
-    shelf: {
-      name: 'Vitrine de coleção',
-      icon: 'grid',
-      pages: ['home'],
-      limit: 4,
-      settings: [
-        { id: 'title', type: 'text', label: 'Título', group: 'Conteúdo', default: 'Novidades' },
-        { id: 'collection', type: 'collection', label: 'Coleção', group: 'Conteúdo', products: 8 },
-        {
-          id: 'layout',
-          type: 'select',
-          label: 'Estilo',
-          group: 'Aparência',
-          default: 'carousel',
-          display: 'buttons',
-          options: [
-            { value: 'carousel', label: 'Carrossel' },
-            { value: 'grid', label: 'Grade' },
-          ],
-        },
-        { id: 'columns', type: 'number', label: 'Colunas no desktop', group: 'Aparência', default: 4, min: 2, max: 6, visible_if: { layout: 'grid' } },
-      ],
-    },
-    perks: {
-      name: 'Vantagens',
-      icon: 'star',
-      pages: ['home', 'product'],
-      settings: [
-        {
-          id: 'items',
-          type: 'list',
-          label: 'Itens',
-          max: 4,
-          fields: [
-            {
-              id: 'icon',
-              type: 'select',
-              label: 'Ícone',
-              options: [
-                { value: 'truck', label: 'Caminhão' },
-                { value: 'card', label: 'Cartão' },
-              ],
-            },
-            { id: 'text', type: 'text', label: 'Texto' },
-          ],
-          default: [{ icon: 'truck', text: 'Frete grátis acima de R$ 299' }],
-        },
-      ],
-    },
-    story: {
-      name: 'História',
-      icon: 'text',
-      pages: ['home'],
-      settings: [
-        { id: 'image', type: 'image', label: 'Foto' },
-        { id: 'text', type: 'richtext', label: 'Texto', default: '<p>Feita à mão, peça por peça.</p>' },
-        { id: 'link', type: 'url', label: 'Link', default: '/sobre' },
-      ],
-    },
-    'product-main': { name: 'Produto', pages: ['product'], static: true, settings: [{ id: 'zoom', type: 'boolean', label: 'Zoom na foto', default: true }] },
-    'listing-main': { name: 'Vitrine', pages: ['listing'], static: true, settings: [] },
-    'page-content': { name: 'Conteúdo', pages: ['page'], static: true, settings: [] },
-  },
-  templates: {
-    home: {
-      sections: [
-        { id: 'hero', type: 'hero' },
-        { id: 'shelf', type: 'shelf', settings: { title: 'Mais vendidos' } },
-        { id: 'perks', type: 'perks' },
-        { id: 'story', type: 'story' },
-      ],
-    },
-    product: {
-      sections: [
-        { id: 'main', type: 'product-main' },
-        { id: 'perks', type: 'perks' },
-      ],
-    },
-    listing: { sections: [{ id: 'main', type: 'listing-main' }] },
-    page: { sections: [{ id: 'main', type: 'page-content' }] },
-  },
-  presets: { escuro: { name: 'Escuro', settings: { paper: '#14120f', ink: '#f3efe8' } } },
-})
-
-const store = (): any => ({
-  settings: { paper: '#14120f', notice: 'Frete grátis <3', removed_in_new_version: 1 },
-  pages: {
-    home: {
-      sections: [
-        { id: 'hero', type: 'hero', settings: { banners: [10, 11] } },
-        { id: 'k3j9x', type: 'shelf', settings: { title: 'Bolsas', collection: 42, layout: 'grid', columns: 3 }, hidden: false },
-        { id: 'perks', type: 'perks', settings: { items: [{ icon: 'card', text: 'Até 6x sem juros' }] } },
-        { id: 'story', type: 'story', settings: { image: { url: 'https://images.yampi.me/assets/stores/eleganzio/couro.jpg', alt: 'Couro' }, link: '/bolsas' } },
-      ],
-    },
-    product: {
-      sections: [
-        { id: 'main', type: 'product-main', settings: { zoom: false } },
-        { id: 'perks', type: 'perks', hidden: true },
-      ],
-    },
-  },
-})
 
 const broken = (change: (theme: any) => void) => {
   const theme = eleganzio()
@@ -134,11 +20,11 @@ test('o tema de exemplo passa', () => assert.deepEqual(validateTheme(eleganzio()
 test('o manifesto pede versão semântica, o modelo da plataforma e origens https', () => {
   const problems = broken((theme) => {
     theme.manifest.version = '1.0'
-    theme.manifest.model = 2
+    theme.manifest.model = 1
     theme.manifest.hosts = { frame: ['http://youtube.com'], iframe: [] }
   })
   has(problems, 'theme.json', 'version', /1\.4\.0/)
-  has(problems, 'theme.json', 'model', /modelo 1/)
+  has(problems, 'theme.json', 'model', /modelo 2/)
   has(problems, 'theme.json', 'hosts.frame', /https/)
   has(problems, 'theme.json', 'hosts.iframe', /use connect/)
 })
@@ -416,4 +302,30 @@ test('os valores da loja seguem o tipo de cada campo', () => {
   has(problems, 'pages/home.json', 'sections[3].settings.image', /images\.yampi\.me/)
   has(problems, 'pages/home.json', 'sections[3].settings.link', /caminho/)
   has(problems, 'pages/home.json', 'sections[4].settings.items', /item 0, text/)
+})
+
+test('o texto rico é JSON de parágrafos, listas e trechos marcados, nunca HTML', () => {
+  const problems = (text: unknown) => {
+    const config = store()
+    config.pages.home.sections[3].settings.text = text
+    return validateConfig(eleganzio(), config)
+  }
+  const paragraph = (...children: unknown[]) => ({ type: 'paragraph', children })
+  const at = 'sections[3].settings.text'
+  assert.deepEqual(problems([paragraph({ text: 'Couro ' }, { text: 'legítimo', bold: true }, { text: 'veja', link: '/sobre', italic: true }), { type: 'list', ordered: true, items: [[{ text: 'Um' }], [{ text: 'Dois' }]] }]), [])
+  has(problems('<p>Couro</p>'), 'pages/home.json', at, /blocos/)
+  has(problems([{ type: 'html', html: '<b>Couro</b>' }]), 'pages/home.json', at, /paragraph/)
+  has(problems([paragraph({ text: 'Couro', html: '<b>Couro</b>' })]), 'pages/home.json', at, /trecho/)
+  has(problems([paragraph({ text: 'Couro', link: 'javascript:alert(1)' })]), 'pages/home.json', at, /link/)
+  has(problems([paragraph({ text: 'Couro', bold: 'sim' })]), 'pages/home.json', at, /bold/)
+  has(problems([{ type: 'list', items: [[{ text: 'Um' }], 'Dois'] }]), 'pages/home.json', at, /trechos/)
+  has(problems([paragraph({ text: 'x'.repeat(20_001) })]), 'pages/home.json', at, /20000/)
+  has(
+    broken((theme) => {
+      theme.sections.story.settings[1].default = '<p>Couro</p>'
+    }),
+    'sections/story/schema.json',
+    'settings[1].default',
+    /blocos/,
+  )
 })
