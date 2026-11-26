@@ -15,6 +15,7 @@ export type Store = {
   logo_url: string | null
   categories: Category[]
   promotions: { id: number; name: string; slug: string }[]
+  collections: { id: number; name: string; slug: string }[]
   pages: { name: string; slug: string }[]
   cookies: { slug: string } | null
   payments: { alias: string; name: string }[]
@@ -81,7 +82,7 @@ export type ContentPage = { name: string; html: string }
 export type ImageValue = { url: string; alt: string }
 export type CategoryValue = { id: number; name: string; slug: string }
 export type CollectionValue = { id: number; name: string; slug: string; products: CardProduct[] }
-export type ReviewValue = Review & { id: number }
+export type ReviewValue = Review & { id: number; product: { name: string; slug: string } | null }
 export type SectionModel<Settings extends Values = Values> = { id: string; type: string; settings: Settings }
 
 export type Model = {
