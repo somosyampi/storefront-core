@@ -55,6 +55,10 @@ const CASES: [method: string, path: string, route: Route][] = [
   ['POST', '/bolsas', { kind: 'method-not-allowed', allow: ['GET', 'HEAD'] }],
   ['PUT', '/ucp/mcp', { kind: 'method-not-allowed', allow: ['GET', 'HEAD', 'POST', 'DELETE'] }],
   ['OPTIONS', '/catalog/search', { kind: 'options', allow: ['GET', 'HEAD', 'POST'] }],
+  // Pedidos montados para quebrar o roteador.
+  ['GET', '/bolsas%0Acarteiras', { kind: 'category', slug: 'bolsas\ncarteiras' }],
+  ['PUT', '/.well-known/a%0Ab', { kind: 'well-known-missing' }],
+  ['toString', '/bolsas', { kind: 'method-not-allowed', allow: ['GET', 'HEAD'] }],
 ]
 
 for (const [method, path, route] of CASES) {

@@ -42,7 +42,8 @@ export type Route =
 
 type Rule = [pattern: RegExp, route: (...params: string[]) => Route]
 
-const WELL_KNOWN: Rule = [/^\/\.well-known\/.*$/, () => ({ kind: 'well-known-missing' })]
+// A flag s, como nas rotas compiladas do Laravel: um %0A decodificado ainda é caminho.
+const WELL_KNOWN: Rule = [/^\/\.well-known\/.*$/s, () => ({ kind: 'well-known-missing' })]
 const MCP_REJECTED: Rule = [/^\/ucp\/mcp$/, () => ({ kind: 'mcp-rejected' })]
 
 const GET: Rule[] = [
@@ -64,7 +65,7 @@ const GET: Rule[] = [
   MCP_REJECTED,
   [/^\/([^/]+)\/l$/, (slug) => ({ kind: 'collection', slug })],
   [/^\/promocoes\/([^/]+)$/, (slug) => ({ kind: 'promotion', slug })],
-  [/^\/(.*)$/, (slug) => ({ kind: 'category', slug })],
+  [/^\/(.*)$/s, (slug) => ({ kind: 'category', slug })],
 ]
 
 const POST: Rule[] = [
@@ -103,7 +104,8 @@ const decode = (path: string) => {
 export function resolve(method: string, pathname: string): Route {
   // Como o UriValidator do Laravel: a barra no fim não conta, e o caminho é comparado decodificado.
   const path = decode(pathname.replace(/\/+$/, '') || '/')
-  const found = match(RULES[method as Method] ?? [WELL_KNOWN], path)
+  // O método chega como o cliente mandou: um nome como toString não pode achar o que o objeto herda.
+  const found = match(Object.hasOwn(RULES, method) ? RULES[method as Method] : [WELL_KNOWN], path)
   if (found) return found
   const allow = (Object.keys(RULES) as Method[]).filter((other) => other !== method && match(RULES[other], path))
   return method === 'OPTIONS' ? { kind: 'options', allow } : { kind: 'method-not-allowed', allow }
