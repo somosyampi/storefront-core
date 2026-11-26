@@ -1,0 +1,46 @@
+# storefront-core
+
+O núcleo das lojas da Yampi e o kit para desenvolver temas. A plataforma roda o núcleo na
+borda: ele resolve a rota, lê os dados da loja nas APIs da Yampi e monta o modelo da página; o
+tema recebe esse modelo e só desenha. O [README](README.md) diz como usar o pacote; este
+arquivo, como trabalhar nele.
+
+## Onde fica cada coisa
+
+- `src/model.ts`: o contrato entre a plataforma e o tema, com o modelo de cada página.
+- `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
+
+## Regras
+
+1. **O repositório nasce para ser público.** Ele está privado por enquanto, mas o histórico
+   inteiro abre junto com ele: nada de credencial, conta, zona ou endereço interno. Isso fica
+   no repositório da borda.
+2. **O modelo da página só leva dado público.** O mesmo HTML serve a qualquer visitante e vai
+   para o cache. Cliente, sacola e sessão chegam no navegador, pelos scripts da plataforma.
+3. **O contrato tem versão.** `MODEL_VERSION` só sobe numa mudança que quebra temas
+   publicados: tirar ou renomear um campo, ou mudar o tipo dele. Campo novo e opcional não sobe
+   a versão.
+4. **Do store-components, só os tipos de `lib/`.** Importar um componente traria React e Next
+   para o núcleo. Um tipo que só existe num componente é redefinido aqui, com a mesma forma.
+5. **Nenhuma dependência sem necessidade.**
+
+## Código, comentários e commits
+
+- Identificadores em inglês; comentários, textos e commits em português.
+- Comente o porquê que não é óbvio, não o que o nome já diz.
+- Atalho deliberado leva `ponytail:`, com o limite dele e o caminho para ampliar.
+- O mínimo que resolve: sem abstração para um uso só.
+- Um assunto por commit. A primeira linha é curta e no presente ("Põe…", "Enxuga…"); o corpo
+  diz o que mudou e por quê.
+
+## Pull requests
+
+- Ninguém faz commit direto na `main`, que é protegida: toda mudança entra por um branch e um
+  pull request, e o merge fica com quem revisa.
+- A descrição é objetiva e cabe em uma tela: o que muda, um item por linha; por quê, só quando
+  o motivo não está no próprio item; o que quem usa precisa trocar; e como foi conferido.
+- Todo pull request leva a label `headless-store`.
+
+## Antes de dar por pronto
+
+- `npm run typecheck` e `npm test`.
