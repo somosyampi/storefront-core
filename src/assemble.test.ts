@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { assemble, type Loader } from './assemble.ts'
+import { eleganzio, store } from './fixtures.test.ts'
+
+const product = (id: number) => ({ id, name: `Bolsa ${id}`, slug: `bolsa-${id}` })
+const banner = (id: number) => ({ id, name: `Banner ${id}`, link: '/bolsas', image_url: `https://images.yampi.me/banners/${id}.jpg` })
+
+const shop =(calls: unknown[] = []): Loader => {
+  const own =
+    (kind: string, items: { id: number }[]) =>
+    async (ids: number[], ...rest: unknown[]): Promise<any[]> => {
+      calls.push([kind, ids, ...rest])
+      return items.filter((item) => ids.includes(item.id))
+    }
+  return {
+    categories: own('categories', []),
+    collections: own('collections', [{ id: 42, name: 'Bolsas', slug: 'bolsas', products: Array.from({ length: 12 }, (_, index) => product(index + 1)) } as any]),
+    products: own('products', [product(1)]),
+    banners: own('banners', [banner(10), banner(11)]),
+    reviews: own('reviews', []),
+  }
+}
+
+const settingsOf = async (...args: Parameters<typeof assemble>) => (await assemble(...args)).sections.map((section) => section.settings)
+
+test('monta a home com os valores da loja, os padrões do tema e uma leitura por tipo de dado', async () => {
+  const calls: unknown[] = []
+  const page = await assemble(eleganzio(), store(), 'home', shop(calls))
+  assert.deepEqual(page.settings, { paper: '#14120f', ink: '#171614', notice: 'Frete grátis <3', notice_only_home: false })
+  assert.equal(page.css, ':root{--paper:#14120f;--ink:#171614}')
+  assert.deepEqual(
+    page.sections.map(({ id, type }) => `${id}:${type}`),
+    ['hero:hero', 'k3j9x:shelf', 'perks:perks', 'story:story'],
+  )
+  const [hero, shelf, perks, story] = page.sections.map((section) => section.settings)
+  assert.deepEqual(hero.banners, [banner(10), banner(11)])
+  assert.deepEqual(shelf, { title: 'Bolsas', collection: { id: 42, name: 'Bolsas', slug: 'bolsas', products: [1, 2, 3, 4, 5, 6, 7, 8].map(product) }, layout: 'grid', columns: 3 })
+  assert.deepEqual(perks.items, [{ icon: 'card', text: 'Até 6x sem juros' }])
+  assert.deepEqual(story, {
+    image: { url: 'https://images.yampi.me/assets/stores/eleganzio/couro.jpg', alt: 'Couro' },
+    text: (eleganzio().sections.story.settings[1] as { default?: unknown }).default,
+    link: '/bolsas',
+  })
+  assert.deepEqual(calls, [
+    ['collections', [42], 8],
+    ['banners', [10, 11]],
+  ])
+})
+
+test('o que a loja não devolve sai da página, e o que vem sem ser pedido não entra', async () => {
+  const config = store()
+  config.pages.home.sections[0].settings.banners = [77, 10]
+  config.pages.home.sections[1].settings.collection = 99
+  const load: Loader = { ...shop(), banners: async (): Promise<any[]> => [banner(10), banner(12)] }
+  const [hero, shelf] = await settingsOf(eleganzio(), config, 'home', load)
+  assert.deepEqual(hero.banners, [banner(10)])
+  assert.equal(shelf.collection, null)
+})
+
+test('valor que o tema não aceita volta ao padrão, e seção que o tema não tem ou que não cabe na página sai', async () => {
+  const config = store()
+  config.settings = { paper: 'red', ink: '#000' }
+  Object.assign(config.pages.home.sections[1].settings, { title: 42, layout: 'masonry', columns: 9, collection: null })
+  config.pages.home.sections.push({ id: 'old', type: 'countdown' }, { id: 'main', type: 'product-main' }, { id: 'more', type: 'perks', hidden: true })
+  const page = await assemble(eleganzio(), config, 'home', shop())
+  assert.deepEqual(page.settings, { paper: '#fff', ink: '#000', notice: null, notice_only_home: false })
+  assert.equal(page.css, ':root{--paper:#fff;--ink:#000}')
+  assert.deepEqual(
+    page.sections.map((section) => section.id),
+    ['hero', 'k3j9x', 'perks', 'story'],
+  )
+  assert.deepEqual(page.sections[1].settings, { title: 'Novidades', collection: null, layout: 'carousel', columns: 4 })
+})
+
+test('sem configuração da página vale o modelo do tema, e a seção fixa não se esconde', async () => {
+  const calls: unknown[] = []
+  const [hero, shelf, perks] = await settingsOf(eleganzio(), {}, 'home', shop(calls))
+  assert.deepEqual(hero, { banners: [] })
+  assert.equal(shelf.title, 'Mais vendidos')
+  assert.deepEqual(perks.items, [{ icon: 'truck', text: 'Frete grátis acima de R$ 299' }])
+  assert.deepEqual(calls, [])
+  const config = store()
+  config.pages.product.sections[0].hidden = true
+  const product = await assemble(eleganzio(), config, 'product', shop())
+  assert.deepEqual(
+    product.sections.map(({ id, settings }) => [id, settings]),
+    [['main', { zoom: false }]],
+  )
+})

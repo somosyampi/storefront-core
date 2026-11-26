@@ -144,6 +144,8 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
   }
 }
 
+export const valueProblem = (setting: Setting, value: unknown) => invalid(setting, value)
+
 function checkKind(setting: Setting, report: Report, at: string, scope: Scope) {
   let ok = true
   const fail: Report = (key, message) => {

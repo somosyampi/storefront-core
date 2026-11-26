@@ -15,6 +15,9 @@ arquivo, como trabalhar nele.
   configuração de cada loja.
 - `src/validate.ts`: as regras desse contrato, as mesmas no CLI, na CI do tema, no orquestrador e
   no editor.
+- `src/assemble.ts`: a montagem das seções de uma página: os valores da loja sobre os padrões do
+  tema, e os dados da loja lidos de uma vez por tipo.
+- `src/fixtures.test.ts`: o tema e a loja de exemplo dos testes.
 - `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 
 ## Regras
@@ -35,6 +38,9 @@ arquivo, como trabalhar nele.
 7. **O contrato do tema é JSON.** A API, o editor e o orquestrador leem o tema sem executar o
    código dele, e o schema só aceita texto puro. O texto rico também é JSON, nunca HTML: o tema
    o desenha com React, que escapa o texto.
+8. **A loja vem do domínio do pedido, nunca da configuração.** Tema e configuração só trazem
+   ids. O loader que a plataforma passa a `assemble` já é da loja do pedido, a API só devolve o
+   que é da loja do alias, e o núcleo só aproveita o que pediu e voltou.
 
 ## Código, comentários e commits
 
