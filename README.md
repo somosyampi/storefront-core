@@ -4,7 +4,8 @@ O núcleo das lojas da Yampi e o kit para desenvolver temas. A plataforma roda o
 borda: ele resolve a rota, lê os dados da loja nas APIs da Yampi e monta o modelo da página. O
 tema recebe esse modelo e só desenha as seções.
 
-Em construção. Por enquanto, o pacote tem o contrato do modelo de página e as rotas da loja.
+Em construção. Por enquanto, o pacote tem o contrato do modelo de página, as rotas da loja e a
+regra dos redirecionamentos.
 
 ## Uso
 

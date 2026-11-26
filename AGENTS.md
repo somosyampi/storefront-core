@@ -9,6 +9,8 @@ arquivo, como trabalhar nele.
 
 - `src/model.ts`: o contrato entre a plataforma e o tema, com o modelo de cada página.
 - `src/routes.ts`: as rotas da loja, com os testes em `routes.test.ts`.
+- `src/redirects.ts`: as páginas que consultam os redirecionamentos do lojista e a chave e a tag
+  de cada caminho, as mesmas para quem lê e para quem grava.
 - `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 
 ## Regras
