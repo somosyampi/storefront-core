@@ -21,9 +21,11 @@ import { resolve } from '@yampi/storefront-core/routes'
 
 resolve('GET', '/bolsas/carteiras') // { kind: 'category', slug: 'bolsas/carteiras' }
 
-import { validateTheme } from '@yampi/storefront-core/validate'
+import { validateConfig, validateTheme } from '@yampi/storefront-core/validate'
 
 validateTheme({ manifest, settings, sections, templates, presets }) // [{ file, path, message }]
+validateConfig(theme, { settings, pages }) // a configuração de uma loja, contra um tema que já passou
+
 ```
 
 O repositório é privado por enquanto: instalar pede acesso a ele.

@@ -4,7 +4,7 @@ export type PageKind = (typeof PAGES)[number]
 export const DIRECTIVES = ['connect', 'font', 'frame', 'img', 'media', 'script'] as const
 export type Directive = (typeof DIRECTIVES)[number]
 
-export const IMAGE_HOSTS = ['images.yampi.me', 'king-assets.yampi.me']
+export const IMAGE_HOSTS: readonly string[] = ['images.yampi.me', 'king-assets.yampi.me']
 
 export type Manifest = { name: string; version: string; model: number; hosts?: Partial<Record<Directive, string[]>> }
 

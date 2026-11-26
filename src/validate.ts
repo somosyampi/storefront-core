@@ -10,7 +10,8 @@ type Scope = { css?: Set<string>; list?: boolean }
 
 const MAX_IDS = 24
 const MAX_ITEMS = 50
-const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, richtext: 20_000, url: 2_000 }
+const MAX_SECTIONS = 50
+const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, richtext: 20_000, url: 2_000, alt: 300 }
 const PLAIN = 'texto puro e não vazio: o schema não aceita < nem >'
 const STORE_ONLY = 'o tema não conhece os dados da loja: este campo fica para o lojista'
 
@@ -38,21 +39,24 @@ const STORE_DATA = new Set(['image', 'category', 'product', 'collection', 'produ
 const isObject = (value: unknown): value is Record<string, any> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isPlain = (value: unknown) => typeof value === 'string' && value.trim() !== '' && !/[<>]/.test(value)
 const isCount = (value: unknown, max: number) => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max
-const isId = (value: unknown) => Number.isInteger(value) && (value as number) > 0
+const isId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0
 const unknownKeys = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).filter((key) => !allowed.includes(key))
 const join = (path: string, key: string) => (path ? `${path}.${key}` : key)
 
 function isImage(value: unknown) {
-  if (!isObject(value) || (value.alt !== undefined && typeof value.alt !== 'string')) return false
+  if (!isObject(value) || typeof value.url !== 'string') return false
+  if (value.alt !== undefined && (typeof value.alt !== 'string' || value.alt.length > LENGTH.alt)) return false
   try {
+    // O valor é gravado como veio: só passa o endereço que o parser não precisou reescrever.
     const url = new URL(value.url)
-    return url.protocol === 'https:' && IMAGE_HOSTS.includes(url.hostname)
+    return url.href === value.url && url.protocol === 'https:' && IMAGE_HOSTS.includes(url.hostname)
   } catch {
     return false
   }
 }
 
 function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string | null {
+  if (STORE_DATA.has(setting.type) && (value === null || mode === 'theme')) return value === null ? null : STORE_ONLY
   switch (setting.type) {
     case 'text':
     case 'textarea':
@@ -60,12 +64,13 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
     case 'url': {
       const max = LENGTH[setting.type]
       if (typeof value !== 'string' || value.length > max) return `esperava um texto de até ${max} caracteres`
-      return setting.type !== 'url' || /^(\/(?!\/)|https:\/\/)\S*$/.test(value) ? null : 'esperava um caminho que começa com / ou um endereço https://'
+      return setting.type !== 'url' || /^(\/(?![/\\])|https:\/\/)\S*$/.test(value) ? null : 'esperava um caminho que começa com / ou um endereço https://'
     }
-    case 'number':
-      return typeof value === 'number' && Number.isFinite(value) && value >= (setting.min ?? -Infinity) && value <= (setting.max ?? Infinity)
-        ? null
-        : 'esperava um número dentro dos limites do campo'
+    case 'number': {
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < (setting.min ?? -Infinity) || value > (setting.max ?? Infinity)) return 'esperava um número dentro dos limites do campo'
+      const steps = setting.step === undefined ? 0 : (value - (setting.min ?? 0)) / setting.step
+      return Math.abs(steps - Math.round(steps)) < 1e-9 ? null : `esperava um valor em passos de ${setting.step}`
+    }
     case 'boolean':
       return typeof value === 'boolean' ? null : 'esperava verdadeiro ou falso'
     case 'select':
@@ -73,11 +78,11 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
     case 'color':
       return typeof value === 'string' && /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(value) ? null : 'esperava uma cor hexadecimal, como #171614'
     case 'image':
-      return value === null || isImage(value) ? null : `esperava uma imagem de ${IMAGE_HOSTS.join(' ou ')}`
+      return isImage(value) ? null : `esperava uma imagem de ${IMAGE_HOSTS.join(' ou ')}`
     case 'category':
     case 'product':
     case 'collection':
-      return value === null || isId(value) ? null : 'esperava o id de um item da loja'
+      return isId(value) ? null : 'esperava o id de um item da loja'
     case 'products':
     case 'banners':
     case 'reviews': {
@@ -87,12 +92,16 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
     case 'list': {
       const max = setting.max ?? MAX_ITEMS
       if (!Array.isArray(value) || value.length > max || !value.every(isObject)) return `esperava uma lista de até ${max} itens`
-      for (const [index, item] of value.entries())
-        for (const field of Array.isArray(setting.fields) ? setting.fields : [])
-          if (isObject(field) && Object.hasOwn(item, field.id)) {
-            const problem = mode === 'theme' && STORE_DATA.has(field.type) ? (item[field.id] === null ? null : STORE_ONLY) : invalid(field, item[field.id], mode)
+      const fields = (Array.isArray(setting.fields) ? setting.fields : []).filter(isObject)
+      for (const [index, item] of value.entries()) {
+        const extra = mode === 'theme' ? unknownKeys(item, fields.map((field) => field.id)) : []
+        if (extra.length) return `item ${index}: campo que o schema não declara: ${extra[0]}`
+        for (const field of fields)
+          if (Object.hasOwn(item, field.id)) {
+            const problem = invalid(field, item[field.id], mode)
             if (problem) return `item ${index}, ${field.id}: ${problem}`
           }
+      }
       return null
     }
     default:
@@ -127,12 +136,12 @@ function checkKind(setting: Setting, report: Report, at: string, scope: Scope) {
         values.add(option.value)
         if (!isPlain(option.label)) fail(`${where}.label`, PLAIN)
         const images = setting.display === 'images'
-        if (images ? typeof option.image !== 'string' || !/^\/[a-z0-9/_.-]+$/.test(option.image) : 'image' in option)
+        if (images ? typeof option.image !== 'string' || !/^(\/[a-z0-9_-][a-z0-9_.-]*)+$/.test(option.image) : 'image' in option)
           fail(`${where}.image`, images ? 'esperava um arquivo de public/, como /icons/reto.svg' : 'image só vale com display "images"')
         for (const key of unknownKeys(option, ['value', 'label', 'image'])) fail(`${where}.${key}`, 'a opção não usa esta chave')
       })
       // O valor vira `--variavel: valor` no <head>: um ; ou uma chave sairiam da variável.
-      if ('css' in setting && setting.options.some((option) => isObject(option) && /[;{}<>\\]/.test(String(option.value))))
+      if ('css' in setting && setting.options.some((option) => isObject(option) && typeof option.value === 'string' && /[;{}<>\\]/.test(option.value)))
         fail('options', 'com css, os valores das opções não aceitam ; { } < > nem \\')
       break
     }
@@ -169,9 +178,11 @@ function checkSettings(settings: unknown, report: Report, path: string, scope: S
   settings.forEach((setting, index) => {
     const at = `${path}[${index}]`
     if (!isObject(setting)) return report(at, 'esperava um campo')
-    if (typeof setting.id !== 'string' || !/^[a-z][a-z0-9_]*$/.test(setting.id)) report(`${at}.id`, 'use letras minúsculas, números e _, começando por letra')
+    if (typeof setting.id !== 'string' || !/^[a-z][a-z0-9_]{0,63}$/.test(setting.id)) report(`${at}.id`, 'até 64 letras minúsculas, números e _, começando por letra')
     else if (ids.has(setting.id)) report(`${at}.id`, `id repetido: ${setting.id}`)
-    if (!Object.hasOwn(KEYS, setting.type)) return report(`${at}.type`, `tipo desconhecido: ${setting.type}`)
+    else ids.set(setting.id, setting as Setting)
+    if (typeof setting.type !== 'string' || !Object.hasOwn(KEYS, setting.type))
+      return report(`${at}.type`, typeof setting.type === 'string' ? `tipo desconhecido: ${setting.type}` : 'esperava o nome do tipo')
     const keys = KEYS[setting.type as Setting['type']]
     for (const key of unknownKeys(setting, [...COMMON, ...keys]))
       report(`${at}.${key}`, key === 'default' && STORE_DATA.has(setting.type) ? 'dado da loja não tem default' : `${setting.type} não usa esta chave`)
@@ -180,7 +191,6 @@ function checkSettings(settings: unknown, report: Report, path: string, scope: S
       const problem = invalid(setting as Setting, setting.default, 'theme')
       if (problem) report(`${at}.default`, problem)
     }
-    if (typeof setting.id === 'string') ids.set(setting.id, setting as Setting)
   })
   settings.forEach((setting, index) => {
     if (!isObject(setting) || !('visible_if' in setting)) return
@@ -188,8 +198,9 @@ function checkSettings(settings: unknown, report: Report, path: string, scope: S
     if (!isObject(setting.visible_if) || Object.keys(setting.visible_if).length === 0) return report(at, 'esperava { "campo": valor }')
     for (const [id, expected] of Object.entries(setting.visible_if)) {
       const target = ids.get(id)
+      const values = Array.isArray(expected) ? expected : [expected]
       if (!target || target === setting || (target.type !== 'boolean' && target.type !== 'select')) report(`${at}.${id}`, 'só vale para outro campo booleano ou de opções desta lista')
-      else if ((Array.isArray(expected) ? expected : [expected]).some((value) => invalid(target, value))) report(`${at}.${id}`, `valor que ${id} não aceita`)
+      else if (values.length === 0 || values.some((value) => invalid(target, value))) report(`${at}.${id}`, `valor que ${id} não aceita`)
     }
   })
 }
@@ -199,36 +210,33 @@ function checkValues(settings: Setting[], values: unknown, report: Report, path:
   if (!isObject(values)) return report(path, 'esperava um objeto de valores')
   for (const [id, value] of Object.entries(values)) {
     const setting = settings.find((candidate) => isObject(candidate) && candidate.id === id)
-    if (!setting) {
-      if (mode === 'theme') report(join(path, id), 'campo que o schema não declara')
-    } else if (mode === 'theme' && STORE_DATA.has(setting.type)) {
-      if (value !== null) report(join(path, id), STORE_ONLY)
-    } else {
-      const problem = invalid(setting, value, mode)
-      if (problem) report(join(path, id), problem)
-    }
+    const problem = setting ? invalid(setting, value, mode) : mode === 'theme' ? 'campo que o schema não declara' : null
+    if (problem) report(join(path, id), problem)
   }
 }
 
 function checkSections(sections: Record<string, SectionSchema>, page: PageKind, value: unknown, report: Report, mode: Mode, template?: Template) {
   if (!isObject(value) || !Array.isArray(value.sections)) return report('sections', 'esperava { "sections": [...] }')
+  if (mode === 'theme') for (const key of unknownKeys(value, ['sections'])) report(key, 'o modelo não usa esta chave')
   const list: unknown[] = value.sections
+  if (list.length > MAX_SECTIONS) report('sections', `no máximo ${MAX_SECTIONS} seções por página`)
   const ids = new Set<string>()
   const counts = new Map<string, number>()
   list.forEach((instance, index) => {
     const at = `sections[${index}]`
     if (!isObject(instance)) return report(at, 'esperava uma seção')
-    if (typeof instance.id !== 'string' || !/^[a-z0-9][a-z0-9-]*$/.test(instance.id)) report(`${at}.id`, 'use letras minúsculas, números e -')
+    if (typeof instance.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(instance.id)) report(`${at}.id`, 'até 64 letras minúsculas, números e -')
     else if (ids.has(instance.id)) report(`${at}.id`, `id repetido: ${instance.id}`)
     else ids.add(instance.id)
     for (const key of unknownKeys(instance, ['id', 'type', 'settings', 'hidden'])) report(`${at}.${key}`, 'a seção não usa esta chave')
     const schema = typeof instance.type === 'string' && Object.hasOwn(sections, instance.type) ? sections[instance.type] : undefined
-    if (!schema) return report(`${at}.type`, `o tema não tem a seção ${instance.type}`)
+    if (!schema) return report(`${at}.type`, typeof instance.type === 'string' ? `o tema não tem a seção ${instance.type}` : 'esperava o tipo da seção')
     if (!schema.pages.includes(page)) report(`${at}.type`, `${instance.type} não vale em ${page}`)
     const count = (counts.get(instance.type) ?? 0) + 1
     counts.set(instance.type, count)
     if (schema.limit !== undefined && count > schema.limit) report(`${at}.type`, `${instance.type} vai no máximo ${schema.limit} vez(es) por página`)
-    if ('hidden' in instance && (schema.static || typeof instance.hidden !== 'boolean')) report(`${at}.hidden`, schema.static ? 'seção fixa não se esconde' : 'esperava verdadeiro ou falso')
+    if (typeof (instance.hidden ?? false) !== 'boolean') report(`${at}.hidden`, 'esperava verdadeiro ou falso')
+    else if (schema.static && instance.hidden) report(`${at}.hidden`, 'seção fixa não se esconde')
     const fixed = template?.sections[index]
     if (mode === 'store' && schema.static && (fixed?.id !== instance.id || fixed?.type !== instance.type)) report(at, `${instance.type} é fixa: fica onde o tema a pôs`)
     checkValues(schema.settings, instance.settings, report, `${at}.settings`, mode)
@@ -243,7 +251,7 @@ function checkManifest(manifest: unknown, report: Report) {
   if (!isObject(manifest)) return report('', 'esperava um objeto')
   for (const key of unknownKeys(manifest, ['name', 'version', 'model', 'hosts'])) report(key, 'o manifesto não usa esta chave')
   if (!isPlain(manifest.name)) report('name', PLAIN)
-  if (typeof manifest.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(manifest.version)) report('version', 'esperava uma versão como 1.4.0')
+  if (typeof manifest.version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(manifest.version)) report('version', 'esperava uma versão como 1.4.0')
   if (manifest.model !== MODEL_VERSION) report('model', `a plataforma monta o modelo ${MODEL_VERSION}`)
   if (!('hosts' in manifest)) return
   if (!isObject(manifest.hosts)) return report('hosts', 'esperava { "frame": [...] }')
@@ -261,11 +269,12 @@ export function validateTheme(theme: ThemeFiles): Problem[] {
   checkManifest(theme.manifest, reporter('theme.json'))
   checkSettings(theme.settings, reporter('config/settings_schema.json'), '', { css: new Set() })
   const settings = (Array.isArray(theme.settings) ? theme.settings : []).filter(isObject) as Setting[]
+  const templates = isObject(theme.templates) ? theme.templates : {}
 
   const sections: Record<string, SectionSchema> = {}
-  for (const [type, schema] of Object.entries(theme.sections)) {
+  for (const [type, schema] of Object.entries(isObject(theme.sections) ? theme.sections : {})) {
     const report = reporter(`sections/${type}/schema.json`)
-    if (!/^[a-z][a-z0-9-]*$/.test(type)) report('', 'a pasta dá nome ao tipo: letras minúsculas, números e -')
+    if (!/^[a-z][a-z0-9-]{0,63}$/.test(type)) report('', 'a pasta dá nome ao tipo: até 64 letras minúsculas, números e -')
     if (!isObject(schema)) {
       report('', 'esperava um objeto')
       continue
@@ -275,35 +284,36 @@ export function validateTheme(theme: ThemeFiles): Problem[] {
     if ('icon' in schema && (typeof schema.icon !== 'string' || !/^[a-z0-9-]+$/.test(schema.icon))) report('icon', 'esperava o nome de um ícone, como grid')
     const pages = Array.isArray(schema.pages) && schema.pages.length > 0 && schema.pages.every((page) => PAGES.includes(page))
     if (!pages) report('pages', `esperava páginas entre ${PAGES.join(', ')}`)
-    if ('limit' in schema && !isCount(schema.limit, MAX_ITEMS)) report('limit', `de 1 a ${MAX_ITEMS}`)
+    if ('limit' in schema && !isCount(schema.limit, MAX_SECTIONS)) report('limit', `de 1 a ${MAX_SECTIONS}`)
     if ('static' in schema && typeof schema.static !== 'boolean') report('static', 'esperava verdadeiro ou falso')
     checkSettings(schema.settings, report, 'settings')
     if (pages && Array.isArray(schema.settings)) sections[type] = { ...schema, settings: schema.settings.filter(isObject) } as SectionSchema
   }
 
-  for (const page of PAGES) if (!(page in theme.templates)) problems.push({ file: `templates/${page}.json`, path: '', message: 'falta o modelo desta página' })
-  for (const [page, template] of Object.entries(theme.templates)) {
+  for (const page of PAGES) if (!Object.hasOwn(templates, page)) problems.push({ file: `templates/${page}.json`, path: '', message: 'falta o modelo desta página' })
+  for (const [page, template] of Object.entries(templates)) {
     const report = reporter(`templates/${page}.json`)
     if (!PAGES.includes(page as PageKind)) report('', `página desconhecida: use ${PAGES.join(', ')}`)
     else checkSections(sections, page as PageKind, template, report, 'theme')
   }
   for (const [type, schema] of Object.entries(sections))
     for (const page of schema.static ? schema.pages : []) {
-      const template = theme.templates[page]
+      const template = templates[page]
       if (isObject(template) && Array.isArray(template.sections) && !template.sections.some((instance) => isObject(instance) && instance.type === type))
         problems.push({ file: `templates/${page}.json`, path: 'sections', message: `falta a seção fixa ${type}` })
     }
 
-  for (const [name, preset] of Object.entries(theme.presets ?? {})) {
+  for (const [name, preset] of Object.entries(isObject(theme.presets) ? theme.presets : {})) {
     const report = reporter(`config/presets/${name}.json`)
-    if (!/^[a-z0-9-]+$/.test(name)) report('', 'o nome do arquivo: letras minúsculas, números e -')
+    if (!/^[a-z0-9-]{1,64}$/.test(name)) report('', 'o nome do arquivo: até 64 letras minúsculas, números e -')
     if (!isObject(preset)) {
       report('', 'esperava { "name": ..., "settings": {...} }')
       continue
     }
     for (const key of unknownKeys(preset, ['name', 'settings'])) report(key, 'o preset não usa esta chave')
     if (!isPlain(preset.name)) report('name', PLAIN)
-    checkValues(settings, preset.settings, report, 'settings', 'theme')
+    if (!isObject(preset.settings)) report('settings', 'esperava os valores das configurações globais')
+    else checkValues(settings, preset.settings, report, 'settings', 'theme')
   }
   return problems
 }

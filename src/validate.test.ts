@@ -243,6 +243,53 @@ test('nomes que o objeto herda não quebram a validação', () => {
   has(validateConfig(eleganzio(), { pages: { home: { sections: [{ id: 'x', type: 'toString' }] } } }), 'pages/home.json', 'sections[0].type', /não tem a seção toString/)
 })
 
+test('entradas montadas para enganar o validador viram problemas, sem derrubá-lo', () => {
+  let deep: any = 'x'
+  for (let level = 0; level < 5000; level++) deep = [deep]
+  const problems = broken((theme) => {
+    theme.settings.push({ id: 'font', type: ['select'], label: 'Fonte', css: '--font', options: [{ value: '</style>', label: '<b>Didot</b>' }] })
+    theme.settings.push({ id: 'deep', type: deep, label: 'Fundo' })
+    theme.settings.push({ id: 'mode', type: 'select', label: 'Modo', css: '--mode', options: [{ value: deep, label: 'Modo' }] })
+    theme.sections.shelf.settings.push({ id: 'x', type: 'nope', label: 'X' }, { id: 'x', type: 'text', label: 'X' })
+  })
+  has(problems, 'config/settings_schema.json', '[4].type', /nome do tipo/)
+  has(problems, 'config/settings_schema.json', '[5].type', /nome do tipo/)
+  has(problems, 'config/settings_schema.json', '[6].options[0]', /value/)
+  has(problems, 'sections/shelf/schema.json', 'settings[5].id', /repetido/)
+  has(validateConfig(eleganzio(), { pages: { home: { sections: [{ id: 'x', type: deep }] } } }), 'pages/home.json', 'sections[0].type', /tipo da seção/)
+})
+
+test('o tema é conferido até dentro das listas e das opções', () => {
+  const problems = broken((theme) => {
+    theme.sections.perks.settings[0].default = [{ txt: 'Frete' }]
+    const layout = theme.sections.shelf.settings[2]
+    layout.display = 'images'
+    layout.options = [
+      { value: 'carousel', label: 'Carrossel', image: '//evil.com/x.svg' },
+      { value: 'grid', label: 'Grade', image: '/../x.svg' },
+    ]
+  })
+  has(problems, 'sections/perks/schema.json', 'settings[0].default', /item 0: campo que o schema não declara: txt/)
+  has(problems, 'sections/shelf/schema.json', 'settings[2].options[0].image', /public/)
+  has(problems, 'sections/shelf/schema.json', 'settings[2].options[1].image', /public/)
+})
+
+test('versão, passo, visible_if, preset e modelo seguem o formato à risca', () => {
+  const problems = broken((theme) => {
+    theme.manifest.version = '01.0.0'
+    theme.sections.shelf.settings[3].step = 1
+    theme.sections.shelf.settings[3].default = 3.5
+    theme.sections.shelf.settings[3].visible_if = { layout: [] }
+    theme.presets.escuro = { name: 'Escuro' }
+    theme.templates.home.layout = 'wide'
+  })
+  has(problems, 'theme.json', 'version', /1\.4\.0/)
+  has(problems, 'sections/shelf/schema.json', 'settings[3].default', /passos de 1/)
+  has(problems, 'sections/shelf/schema.json', 'settings[3].visible_if.layout', /não aceita/)
+  has(problems, 'config/presets/escuro.json', 'settings', /configurações globais/)
+  has(problems, 'templates/home.json', 'layout', /não usa/)
+})
+
 test('a seção declara páginas conhecidas e um limite positivo', () => {
   const problems = broken((theme) => {
     theme.sections.hero.pages = ['checkout']
@@ -289,6 +336,36 @@ test('a seção fixa fica onde o tema a pôs e não se esconde', () => {
   has(validateConfig(eleganzio(), { pages: { product: { sections: [{ id: 'perks', type: 'perks' }] } } }), 'pages/product.json', 'sections', /falta a seção fixa main/)
   has(validateConfig(eleganzio(), { pages: { product: { sections: [{ id: 'main', type: 'perks' }] } } }), 'pages/product.json', 'sections', /falta a seção fixa main/)
   has(validateConfig(eleganzio(), { pages: { listing: { sections: [{ id: 'main', type: 'listing-main', hidden: true }] } } }), 'pages/listing.json', 'sections[0].hidden', /não se esconde/)
+  assert.deepEqual(validateConfig(eleganzio(), { pages: { listing: { sections: [{ id: 'main', type: 'listing-main', hidden: false }] } } }), [])
+})
+
+test('dado da loja vazio vale igual no modelo e na loja', () => {
+  const theme = eleganzio()
+  theme.templates.home.sections[0].settings = { banners: null }
+  assert.deepEqual(validateTheme(theme), [])
+  assert.deepEqual(validateConfig(theme, { pages: { home: theme.templates.home } }), [])
+})
+
+test('imagem e link são guardados como vieram, sem truque de endereço', () => {
+  const config = store()
+  const story = config.pages.home.sections[3]
+  const check = (settings: object) => {
+    story.settings = settings
+    return validateConfig(eleganzio(), config)
+  }
+  for (const url of [['https://images.yampi.me/a.jpg'], 'https://images.yampi.me/a.jpg 1x, https://evil.com/b.jpg 2x', 'https://images.yampi.me/a.jpg\r\nSet-Cookie: x=1'])
+    has(check({ image: { url } }), 'pages/home.json', 'sections[3].settings.image', /images\.yampi\.me/)
+  has(check({ image: { url: 'https://images.yampi.me/a.jpg', alt: 'x'.repeat(301) } }), 'pages/home.json', 'sections[3].settings.image', /images\.yampi\.me/)
+  has(check({ link: '/\\evil.com' }), 'pages/home.json', 'sections[3].settings.link', /caminho/)
+})
+
+test('a página e os ids da loja têm teto', () => {
+  const config = store()
+  config.pages.home.sections[1].settings.collection = 2 ** 53 + 2
+  config.pages.home.sections.push(...Array.from({ length: 50 }, (_, index) => ({ id: `p${index}`, type: 'perks' })))
+  const problems = validateConfig(eleganzio(), config)
+  has(problems, 'pages/home.json', 'sections[1].settings.collection', /id de um item/)
+  has(problems, 'pages/home.json', 'sections', /no máximo 50 seções/)
 })
 
 test('os valores da loja seguem o tipo de cada campo', () => {
