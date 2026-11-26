@@ -3,8 +3,6 @@ import type { Cashback, Combo, Kit, Tier } from '@yampi/store-components/lib/off
 import type { Facet, ListingState } from '@yampi/store-components/lib/routes'
 import type { CardProduct, Category, Checkout, Flag, Installment, Prices, Question, Ratings, Review, Sku, Variation } from '@yampi/store-components/lib/types'
 
-// O contrato entre a plataforma e o tema: o modelo de cada página, só com dados públicos.
-// A versão sobe só numa mudança que quebra temas publicados; campo novo e opcional não a muda.
 export const MODEL_VERSION = 1
 
 export type Phone = { number: string; formated_number: string }
@@ -43,9 +41,7 @@ export type ListingPage = {
   total: number
   pages: number
   state: ListingState
-  /** O caminho da vitrine, de onde saem os links de filtro, ordem e página. */
   base: string
-  /** Parâmetros que seguem em todos os links da vitrine, como o termo da busca. */
   extra?: Record<string, string>
   facets: Facet[]
   /** Só na vitrine sem filtros: a trilha vai para os buscadores uma vez só. */
@@ -54,14 +50,11 @@ export type ListingPage = {
 
 export type HomePage = {
   blocks: Block[]
-  /** Os produtos da primeira prateleira. */
   shelf: CardProduct[]
-  /** As peças de cada bloco de destaque, pela posição do bloco. */
   picks: Record<number, (Curated & { prices: Prices })[]>
   collections: { id: number; name: string; slug: string }[]
 }
 
-/** Outro produto do mesmo grupo. */
 export type Sibling = Pick<CardProduct, 'id' | 'name' | 'slug' | 'images'>
 
 export type ProductPage = {
@@ -96,9 +89,7 @@ export type Model = {
   version: typeof MODEL_VERSION
   store: Store
   chrome: Chrome
-  /** O serviço de busca, que o navegador chama nas sugestões. */
   searchUrl: string
-  /** A origem da loja, para os endereços absolutos dos dados estruturados e da trilha. */
   siteUrl: string
 } & (
   | { page: 'listing'; listing: ListingPage }

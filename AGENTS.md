@@ -8,6 +8,7 @@ arquivo, como trabalhar nele.
 ## Onde fica cada coisa
 
 - `src/model.ts`: o contrato entre a plataforma e o tema, com o modelo de cada página.
+- `src/routes.ts`: as rotas da loja, com os testes em `routes.test.ts`.
 - `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 
 ## Regras
@@ -23,14 +24,16 @@ arquivo, como trabalhar nele.
 4. **Do store-components, só os tipos de `lib/`.** Importar um componente traria React e Next
    para o núcleo. Um tipo que só existe num componente é redefinido aqui, com a mesma forma.
 5. **Nenhuma dependência sem necessidade.**
+6. **As URLs das lojas não mudam.** Uma rota trocada quebra links salvos e o que os buscadores
+   já indexaram.
 
 ## Código, comentários e commits
 
-- Identificadores em inglês; comentários, textos e commits em português.
+- Identificadores e commits em inglês; comentários e textos em português.
 - Comente o porquê que não é óbvio, não o que o nome já diz.
 - Atalho deliberado leva `ponytail:`, com o limite dele e o caminho para ampliar.
 - O mínimo que resolve: sem abstração para um uso só.
-- Um assunto por commit. A primeira linha é curta e no presente ("Põe…", "Enxuga…"); o corpo
+- Um assunto por commit. A primeira linha é curta e no imperativo ("Add…", "Trim…"); o corpo
   diz o que mudou e por quê.
 
 ## Pull requests
