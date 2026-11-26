@@ -21,6 +21,8 @@ test('o schema aceita e recusa o mesmo que o validador', () => {
     ['campo que o tema não declara', (c) => (c.settings.removido = 1), true],
     ['cor que não é hexadecimal', (c) => (c.settings.paper = 'red'), false],
     ['texto longo demais', (c) => (c.settings.notice = 'x'.repeat(5_001)), false],
+    ['texto com emoji no limite', (c) => (c.settings.notice = 'a'.repeat(4_999) + '😀'), true],
+    ['texto com emoji além do limite', (c) => (c.settings.notice = 'a'.repeat(5_000) + '😀'), false],
     ['banner repetido', (c) => (home(c)[0].settings.banners = [10, 10]), false],
     ['id que não é número', (c) => (home(c)[0].settings.banners = [10, 'x']), false],
     ['banners além do máximo', (c) => (home(c)[0].settings.banners = [1, 2, 3, 4, 5, 6, 7]), false],

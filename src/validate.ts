@@ -47,7 +47,10 @@ const isCount = (value: unknown, max: number): value is number => Number.isInteg
 const isId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0
 const unknownKeys = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).filter((key) => !allowed.includes(key))
 const join = (path: string, key: string) => (path ? `${path}.${key}` : key)
-const isLink = (value: unknown): value is string => typeof value === 'string' && value.length <= LENGTH.url && LINK.test(value)
+// Conta por caractere, como o maxLength do JSON Schema, e não pela unidade UTF-16 do String.length.
+const chars = (text: string) => (text.length > 2 * LENGTH.richtext ? Infinity : [...text].length)
+const fits = (text: string, max: number) => text.length <= max || chars(text) <= max
+const isLink = (value: unknown): value is string => typeof value === 'string' && fits(value, LENGTH.url) && LINK.test(value)
 
 const BLOCK = 'esperava { "type": "paragraph", "children": [...] } ou { "type": "list", "items": [[...]] }'
 
@@ -60,7 +63,7 @@ function richTextProblem(value: unknown): string | null {
       if (!isObject(run) || typeof run.text !== 'string' || unknownKeys(run, ['text', 'bold', 'italic', 'link']).length > 0) return 'cada trecho é { "text": ..., "bold"?, "italic"?, "link"? }'
       if (![run.bold, run.italic].every((mark) => mark === undefined || typeof mark === 'boolean')) return 'bold e italic são verdadeiro ou falso'
       if (run.link !== undefined && !isLink(run.link)) return 'o link do trecho começa com / ou https://'
-      length += run.text.length
+      length += chars(run.text)
     }
     return null
   }
@@ -79,7 +82,7 @@ function richTextProblem(value: unknown): string | null {
 
 function isImage(value: unknown) {
   if (!isObject(value) || typeof value.url !== 'string') return false
-  if (value.alt !== undefined && (typeof value.alt !== 'string' || value.alt.length > LENGTH.alt)) return false
+  if (value.alt !== undefined && (typeof value.alt !== 'string' || !fits(value.alt, LENGTH.alt))) return false
   try {
     // O valor é gravado como veio: só passa o endereço que o parser não precisou reescrever.
     const url = new URL(value.url)
@@ -95,7 +98,7 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
     case 'text':
     case 'textarea': {
       const max = LENGTH[setting.type]
-      return typeof value === 'string' && value.length <= max ? null : `esperava um texto de até ${max} caracteres`
+      return typeof value === 'string' && fits(value, max) ? null : `esperava um texto de até ${max} caracteres`
     }
     case 'url':
       return isLink(value) ? null : `esperava um caminho que começa com / ou um endereço https://, de até ${LENGTH.url} caracteres`
