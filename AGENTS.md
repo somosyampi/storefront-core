@@ -29,11 +29,11 @@ arquivo, como trabalhar nele.
 
 ## Código, comentários e commits
 
-- Identificadores em inglês; comentários, textos e commits em português.
+- Identificadores e commits em inglês; comentários e textos em português.
 - Comente o porquê que não é óbvio, não o que o nome já diz.
 - Atalho deliberado leva `ponytail:`, com o limite dele e o caminho para ampliar.
 - O mínimo que resolve: sem abstração para um uso só.
-- Um assunto por commit. A primeira linha é curta e no presente ("Põe…", "Enxuga…"); o corpo
+- Um assunto por commit. A primeira linha é curta e no imperativo ("Add…", "Trim…"); o corpo
   diz o que mudou e por quê.
 
 ## Pull requests
