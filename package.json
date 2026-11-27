@@ -1,6 +1,6 @@
 {
   "name": "@yampi/storefront-core",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "description": "O núcleo das lojas da Yampi: rotas, modelos de página, cache e o kit para desenvolver temas.",
   "private": true,
   "type": "module",

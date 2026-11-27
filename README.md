@@ -6,7 +6,8 @@ tema recebe esse modelo e só desenha as seções.
 
 Em construção. Por enquanto, o pacote tem o contrato do modelo de página, as rotas da loja, a
 regra dos redirecionamentos, o contrato do tema, com o validador e o JSON Schema da configuração
-de uma loja, e a montagem das seções.
+de uma loja, a montagem das seções e o script da plataforma no navegador, com os pixels, o Ana e as
+UTMs.
 
 ## Uso
 
@@ -34,7 +35,30 @@ assemble(theme, config, 'home', loader) // Promise<{ settings, sections, css }>
 import { configSchema } from '@yampi/storefront-core/schema'
 
 configSchema(theme) // o JSON Schema (2020-12) da configuração de uma loja nesse tema
+
+import { pixelPage, type PixelConfig } from '@yampi/storefront-core/pixels'
+
+pixelPage(model) // o que os pixels sabem da página: produto, vitrine, busca ou outra
+
+import { start } from '@yampi/storefront-core/browser'
+
+start(config) // no navegador: a sessão, as UTMs no carrinho, as adições e os pixels
 ```
+
+O script da plataforma no navegador é do núcleo, não do tema. A plataforma o injeta em toda
+página, menos na prévia, com a configuração da loja (`PixelConfig`). Ele faz três coisas:
+
+- **UTMs:** guarda as da última campanha no `localStorage` (`yampi_utms`) e as manda em toda
+  chamada ao carrinho do checkout.
+- **Adições ao carrinho:** vê cada adição pelas chamadas ao checkout. Por isso funciona com o
+  carrinho de qualquer tema.
+- **Pixels e Ana:** depois que a página carrega, liga os pixels do lojista (Meta, Google Ads,
+  GA4, GTM, TikTok, Pinterest, Kwai, Taboola e Outbrain) e o Ana, com os eventos de cada página.
+
+O pixel da Meta com token manda os eventos pela rota pública da API
+(`POST /{alias}/public/catalog/pixels/events`); o comum, pelo navegador. A sessão do Ana é o token
+do carrinho. Antes do carrinho existir, ela é um id em `yampi_session`, que o carrinho adota ao
+nascer.
 
 O `loader` faz as leituras da loja do pedido, uma por tipo de dado. Na montagem, o valor que o
 tema não aceita mais volta ao padrão, a seção que o tema não tem sai, e o id que a loja não

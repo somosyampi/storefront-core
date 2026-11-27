@@ -1,0 +1,137 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Model } from './model.ts'
+import { pixelCalls, pixelPage, pixelScripts, referrerType, type Call, type PixelConfig, type PixelPage } from './pixels.ts'
+
+const bag = { product: 7, sku: 70, name: 'Bolsa Hobo', price: 199.9, quantity: 1, code: 'HB-1', brand: 'Eleganzio', category: 'Bolsas' }
+const product: PixelPage = { kind: 'product', item: bag }
+const visit = { session: 'abc', referrer: 'direct', utms: { utm_source: 'news' } }
+
+const config = (overrides: Partial<PixelConfig> = {}): PixelConfig => ({
+  store: { id: 3, alias: 'loja' },
+  pixels: {},
+  cart: 'https://pay.example/cart/items',
+  skipCart: false,
+  page: product,
+  ...overrides,
+})
+
+const to = (calls: Call[], target: string) => calls.filter((call) => call.to === target)
+
+test('a página de produto leva o primeiro SKU, o preço de venda, a marca e a categoria mais funda', () => {
+  const model = {
+    page: 'product',
+    product: { id: 7, name: 'Bolsa Hobo', prices: { price: 199.9, price_sale: 249.9 }, skus: [{ id: 70, sku: 'HB-1' }, { id: 71 }], brand: 'Eleganzio', trail: [{ name: 'Acessórios' }, { name: 'Bolsas' }] },
+  } as unknown as Model
+  assert.deepEqual(pixelPage(model), product)
+})
+
+test('a vitrine leva os cards com SKU, e a busca leva o termo', () => {
+  const products = [
+    { id: 1, sku_id: 10, name: 'A', prices: { data: { price: 10 } } },
+    { id: 2, name: 'B', prices: { data: { price: 20 } } },
+  ]
+  const listing = (context: string, extra?: Record<string, string>) => ({ page: 'listing', listing: { context, title: 'Bolsas', products, extra } }) as unknown as Model
+  const items = [{ product: 1, sku: 10, name: 'A', price: 10, quantity: 1 }]
+
+  assert.deepEqual(pixelPage(listing('category')), { kind: 'category', name: 'Bolsas', items })
+  assert.deepEqual(pixelPage(listing('search', { q: 'bolsa' })), { kind: 'search', term: 'bolsa', items })
+  assert.deepEqual(pixelPage({ page: 'home' } as Model), { kind: 'home' })
+  assert.deepEqual(pixelPage({ page: 'not-found' } as Model), { kind: 'other' })
+})
+
+test('o pixel comum da Meta vai pelo navegador, e o com token, pela rota da API', () => {
+  const pixels = { facebook: [{ id: 1, pixel_id: '111', facebook_type: 'default' }, { id: 2, pixel_id: '222', facebook_type: 'api_token' }] }
+  const view = { content_ids: ['70'], content_type: 'product', value: 199.9, currency: 'BRL' }
+
+  assert.deepEqual(pixelCalls(config({ pixels, events: 'https://api.example/events' }), { type: 'page', page: product }, visit), [
+    { to: 'fbq', args: ['init', '111'] },
+    { to: 'fbq', args: ['init', '222'] },
+    { to: 'fbq', args: ['track', 'PageView'] },
+    { to: 'fbq', args: ['trackSingle', '111', 'ViewContent', view] },
+    { to: 'capi', args: [2, 'ViewContent', view] },
+  ])
+  assert.equal(to(pixelCalls(config({ pixels }), { type: 'page', page: product }, visit), 'capi').length, 0)
+})
+
+test('sem pular o carrinho, só o Google recebe a adição: o /cart do checkout avisa os outros', () => {
+  const pixels = {
+    facebook: [{ id: 1, pixel_id: '111', facebook_type: 'default' }],
+    google: [{ id: 3, pixel_id: '999' }],
+    tiktok: [{ id: 4, pixel_id: 'TT' }],
+    pinterest: [{ id: 5, pixel_id: 'PIN' }],
+    kwai: [{ id: 6, pixel_id: 'KW' }],
+    taboola: [{ id: 7, pixel_id: 'TB' }],
+    outbrain: [{ id: 8, pixel_id: 'OB' }],
+  }
+  const added = { type: 'add_to_cart' as const, items: [{ ...bag, quantity: 2 }] }
+
+  const kept = pixelCalls(config({ pixels, ga4: 'G-1' }), added, visit)
+  assert.deepEqual([...new Set(kept.map((call) => call.to))], ['gtag'])
+  assert.deepEqual(
+    kept.map((call) => (call.args[2] as { send_to: string; value: number }).send_to),
+    ['googlePixel', 'storeAnalytics'],
+  )
+  assert.equal((kept[1].args[2] as { value: number }).value, 399.8)
+
+  const skipped = pixelCalls(config({ pixels, ga4: 'G-1', skipCart: true }), added, visit)
+  assert.deepEqual([...new Set(skipped.map((call) => call.to))], ['fbq', 'gtag', 'ttq', 'pintrk', 'kwaiq', '_tfa', 'obApi'])
+})
+
+test('o Google Ads ganha o prefixo AW- e o GA4 da loja fica no grupo dela', () => {
+  const calls = pixelCalls(config({ pixels: { google: [{ id: 3, pixel_id: '999' }, { id: 4, pixel_id: 'AW-999' }] }, ga4: 'G-1' }), { type: 'page', page: { kind: 'home' } }, visit)
+  assert.deepEqual(calls, [
+    { to: 'gtag', args: ['config', 'AW-999', { groups: 'googlePixel' }] },
+    { to: 'gtag', args: ['config', 'G-1', { groups: 'storeAnalytics' }] },
+  ])
+})
+
+test('o Ana recebe a página com a sessão, a origem, as UTMs e os SKUs; a busca não vai', () => {
+  const calls = pixelCalls(config({ ana: 'https://cdn.example/ana' }), { type: 'page', page: product }, { ...visit, recommendation: '42' })
+  assert.deepEqual(calls, [
+    { to: 'ana', args: ['init', 'store_v3'] },
+    {
+      to: 'ana',
+      args: [
+        'event',
+        'view-product',
+        {
+          store_id: 3,
+          store_profile: 'store_v3',
+          session_id: 'abc',
+          store_alias: 'loja',
+          referrer_type: 'direct',
+          utms: { utm_source: 'news' },
+          content_type: 'sku',
+          content_ids: [70],
+          product_id: 7,
+          recomm_id: 42,
+        },
+      ],
+    },
+  ])
+  assert.deepEqual(pixelCalls(config({ ana: 'https://cdn.example/ana' }), { type: 'page', page: { kind: 'search', term: 'bolsa', items: [] } }, visit), [])
+  assert.deepEqual(pixelCalls(config(), { type: 'page', page: product }, visit), [])
+})
+
+test('os scripts saem só dos serviços configurados, e o do Ana muda uma vez por dia', () => {
+  assert.deepEqual(pixelScripts(config()), [])
+  const day = 86_400_000
+  assert.deepEqual(pixelScripts(config({ pixels: { facebook: [{ id: 1, pixel_id: '111' }], google: [{ id: 3, pixel_id: '999' }] }, gtm: 'GTM-1', ana: 'https://cdn.example/ana' }), 3 * day - 5), [
+    'https://connect.facebook.net/en_US/fbevents.js',
+    'https://www.googletagmanager.com/gtag/js?id=AW-999',
+    'https://www.googletagmanager.com/gtm.js?id=GTM-1',
+    `https://cdn.example/ana/ana.min.js?t=${3 * day}`,
+  ])
+})
+
+test('a origem da visita sai das rotas da loja', () => {
+  const origin = 'https://loja.example'
+  assert.equal(referrerType('', origin), 'direct')
+  assert.equal(referrerType('https://google.com/search?q=bolsa', origin), 'external')
+  assert.equal(referrerType(`${origin}/`, origin), 'home')
+  assert.equal(referrerType(`${origin}/bolsa-hobo/p`, origin), 'product')
+  assert.equal(referrerType(`${origin}/busca?q=bolsa`, origin), 'search')
+  assert.equal(referrerType(`${origin}/bolsas`, origin), 'category')
+  assert.equal(referrerType(`${origin}/verao/l`, origin), 'category')
+})
