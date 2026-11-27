@@ -16,6 +16,11 @@ arquivo, como trabalhar nele.
 - `src/validate.ts`: as regras desse contrato, as mesmas no CLI, na CI do tema e no orquestrador.
 - `src/assemble.ts`: a montagem das seções de uma página: os valores da loja sobre os padrões do
   tema, e os dados da loja lidos de uma vez por tipo.
+- `src/pixels.ts`: os pixels do lojista e o Ana, em funções puras: o que cada serviço recebe em
+  cada página e na adição ao carrinho.
+- `src/browser.ts`: o script da plataforma no navegador, com a sessão, as UTMs nas chamadas ao
+  carrinho do checkout, a observação das adições e os serviços de fora, que só entram depois que
+  a página carrega.
 - `src/schema.ts`: o JSON Schema da configuração de uma loja, gerado do tema, para a API conferir
   em PHP. O `ajv` só entra nos testes, para provar que o schema aceita e recusa o mesmo que o
   validador.
