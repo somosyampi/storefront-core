@@ -6,8 +6,8 @@ const UTMS = 'yampi_utms'
 const UTM_KEYS = ['utm_source', 'utm_campaign', 'utm_term', 'utm_content', 'utm_medium', 'utm_name', 'utm_email']
 // O nome e o e-mail que a campanha põe no endereço são dados pessoais: valem na página que os trouxe e não ficam guardados.
 const PERSONAL = ['utm_name', 'utm_email']
-// As UTMs valem como numa sessão: depois de duas horas sem visita, a compra já não é da campanha.
-const UTMS_MAX_AGE = 2 * 60 * 60 * 1000
+// As UTMs valem por 30 dias desde a página que as trouxe: voltar à loja não estende a campanha.
+const UTMS_MAX_AGE = 30 * 24 * 60 * 60 * 1000
 
 /** Só os campos do item do carrinho do checkout que os eventos usam. */
 type CheckoutItem = {
@@ -118,7 +118,7 @@ function storedUtms(): Record<string, string> {
     const saved = Object.keys(fresh).length ? null : JSON.parse(localStorage.getItem(UTMS) ?? 'null')
     const utms: Record<string, string> = saved ? (saved.at > now - UTMS_MAX_AGE ? saved.utms : {}) : fresh
     const kept = Object.fromEntries(Object.entries(utms).filter(([key]) => !PERSONAL.includes(key)))
-    if (Object.keys(kept).length) localStorage.setItem(UTMS, JSON.stringify({ at: now, utms: kept }))
+    if (Object.keys(kept).length) localStorage.setItem(UTMS, JSON.stringify({ at: saved ? saved.at : now, utms: kept }))
     else localStorage.removeItem(UTMS)
     return utms
   } catch {

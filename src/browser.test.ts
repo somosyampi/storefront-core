@@ -4,7 +4,7 @@ import { addedItems, start, utmsFrom, withFields } from './browser.ts'
 import type { PixelConfig } from './pixels.ts'
 
 const CART = 'https://pay.example/cart/items'
-const HOUR = 60 * 60 * 1000
+const DAY = 24 * 60 * 60 * 1000
 
 // Um navegador de mentira, só com o que o script toca: a página já carregou e o ocioso roda na hora.
 function visit(address: string, config: Partial<PixelConfig> = {}, stored: Record<string, string> = {}, cookie = '') {
@@ -31,17 +31,19 @@ function visit(address: string, config: Partial<PixelConfig> = {}, stored: Recor
 
 const add = () => fetch(CART, { method: 'POST', body: '{"product_option_id":[70],"quantity":[1]}' })
 
-test('as UTMs valem duas horas sem visita, e o nome e o e-mail só na página que os trouxe', async () => {
+test('as UTMs valem 30 dias desde a página que as trouxe, e o nome e o e-mail só nessa página', async () => {
   const landing = visit('https://loja.example/?utm_source=news&utm_email=ana%40x.com&utm_name=Ana')
   await add()
   assert.deepEqual(landing.body(), { utm_source: 'news', utm_email: 'ana@x.com', utm_name: 'Ana', product_option_id: [70], quantity: [1] })
   assert.deepEqual(JSON.parse(landing.storage.get('yampi_utms')!).utms, { utm_source: 'news' })
 
-  const back = visit('https://loja.example/bolsas', {}, { yampi_utms: JSON.stringify({ at: Date.now() - HOUR, utms: { utm_source: 'news' } }) })
+  const at = Date.now() - 29 * DAY
+  const back = visit('https://loja.example/bolsas', {}, { yampi_utms: JSON.stringify({ at, utms: { utm_source: 'news' } }) })
   await add()
   assert.equal(back.body().utm_source, 'news')
+  assert.equal(JSON.parse(back.storage.get('yampi_utms')!).at, at)
 
-  for (const old of [{ at: Date.now() - 3 * HOUR, utms: { utm_source: 'news' } }, { utm_source: 'news', utm_email: 'ana@x.com' }]) {
+  for (const old of [{ at: Date.now() - 31 * DAY, utms: { utm_source: 'news' } }, { utm_source: 'news', utm_email: 'ana@x.com' }]) {
     const late = visit('https://loja.example/bolsas', {}, { yampi_utms: JSON.stringify(old) })
     await add()
     assert.equal(late.body().utm_source, undefined)
