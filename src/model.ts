@@ -47,6 +47,8 @@ export type ListingPage = {
   facets: Facet[]
   /** Só na vitrine sem filtros: a trilha vai para os buscadores uma vez só. */
   siteUrl?: string
+  /** Na busca que não achou nada, os termos mais buscados da loja, para sugerir outra. */
+  popular?: string[]
 }
 
 export type Sibling = Pick<CardProduct, 'id' | 'name' | 'slug' | 'images'>
@@ -101,6 +103,6 @@ export type Model = {
   | { page: 'home' }
   | { page: 'product'; product: ProductPage }
   | { page: 'content'; content: ContentPage }
-  | { page: 'search-empty' }
+  | { page: 'search-empty'; popular?: string[] }
   | { page: 'not-found' }
 )
