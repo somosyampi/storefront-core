@@ -9,6 +9,11 @@ test('compara o caminho sem as barras das pontas e em minúsculas', () => {
   assert.equal(redirectPath('/'), '')
 })
 
+test('o caminho com acento dá a mesma chave codificado ou digitado, em maiúsculas ou minúsculas', () => {
+  for (const path of ['/PROMO%C3%87%C3%83O', '/promo%C3%A7%C3%A3o', '/Promoção/']) assert.equal(redirectPath(path), 'promoção')
+  assert.equal(redirectPath('/50%'), '50%')
+})
+
 test('a chave e a tag saem do caminho comparado', async () => {
   const hash = createHash('sha256').update('bolsas/hobo').digest('hex')
   assert.deepEqual(await redirectKeys(2, '/Bolsas/Hobo/'), { key: `2:${hash}`, tag: `l2-u${hash.slice(0, 16)}` })

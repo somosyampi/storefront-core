@@ -237,7 +237,17 @@ test('o preset só preenche configurações globais, com valores válidos', () =
   has(problems, 'config/presets/Claro.json', '', /nome do arquivo/)
 })
 
-test('a configuração de uma loja passa, com valor antigo que o tema já não declara', () => assert.deepEqual(validateConfig(eleganzio(), store()), []))
+test('a configuração de uma loja passa, e o que o tema não declara vira problema', () => {
+  assert.deepEqual(validateConfig(eleganzio(), store()), [])
+  const config = store()
+  config.settings.removido = 1
+  config.pages.home.sections[0].settings.antigo = true
+  config.rascunho = {}
+  const problems = validateConfig(eleganzio(), config)
+  has(problems, 'settings.json', 'removido', /não declara/)
+  has(problems, 'pages/home.json', 'sections[0].settings.antigo', /não declara/)
+  has(problems, 'rascunho', '', /não usa/)
+})
 
 test('a seção fixa não sai nem se esconde, e as fixas mantêm entre si a ordem do modelo', () => {
   const above = store()

@@ -1,14 +1,11 @@
 import { GROUPS, IMAGE_HOSTS, PAGES, allows, type Place, type SectionSchema, type Setting, type Template, type Theme } from './theme.ts'
-import { COLOR, LENGTH, LINK, MAX_IDS, MAX_ITEMS, MAX_RUNS, MAX_SECTIONS, SECTION_ID } from './validate.ts'
+import { COLOR, LENGTH, LINK, MAX_IDS, MAX_ITEMS, MAX_RUNS, MAX_SECTIONS, SECTION_ID, isFinite, upTo } from './validate.ts'
 
 type Schema = Record<string, unknown>
 
 const ID = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }
 const HOSTS = IMAGE_HOSTS.map((host) => host.replaceAll('.', '\\.')).join('|')
-const IMAGE = String.raw`^https://(?:${HOSTS})(?!.*/(?:\.|%2[eE]){1,2}(?:[/?]|$))/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?$`
-
-const count = (value: unknown, max: number) => (Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max ? (value as number) : max)
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+const IMAGE = String.raw`^https://(?:${HOSTS})(?!.*/(?:\.|%2[eE]){1,2}(?:[/?]|(?![\s\S])))/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?(?![\s\S])`
 
 const DEFS = {
   run: {
@@ -48,10 +45,10 @@ function value(setting: Setting): Schema {
       const { min, max, step } = setting
       return {
         type: 'number',
-        ...(finite(min) && { minimum: min }),
-        ...(finite(max) && { maximum: max }),
+        ...(isFinite(min) && { minimum: min }),
+        ...(isFinite(max) && { maximum: max }),
         // O multipleOf parte do zero e erra com decimais.
-        ...(Number.isInteger(step) && (step as number) > 0 && Number.isInteger((finite(min) ? min : 0) / (step as number)) && { multipleOf: step }),
+        ...(Number.isInteger(step) && (step as number) > 0 && Number.isInteger((isFinite(min) ? min : 0) / (step as number)) && { multipleOf: step }),
       }
     }
     case 'boolean':
@@ -69,9 +66,9 @@ function value(setting: Setting): Schema {
     case 'products':
     case 'banners':
     case 'reviews':
-      return { type: ['array', 'null'], maxItems: count(setting.max, MAX_IDS), uniqueItems: true, items: ID }
+      return { type: ['array', 'null'], maxItems: upTo(setting.max, MAX_IDS), uniqueItems: true, items: ID }
     case 'list':
-      return { type: 'array', maxItems: count(setting.max, MAX_ITEMS), items: { type: 'object', properties: values(setting.fields.filter((field) => field.type !== 'list')) } }
+      return { type: 'array', maxItems: upTo(setting.max, MAX_ITEMS), items: { type: 'object', properties: values(setting.fields.filter((field) => field.type !== 'list')) } }
   }
 }
 
@@ -85,7 +82,7 @@ function instance(type: string, schema: SectionSchema, ids: string[] | null): Sc
     properties: {
       id: ids ? { enum: ids } : { type: 'string', pattern: SECTION_ID.source },
       type: { const: type },
-      settings: { type: 'object', properties: values(schema.settings) },
+      settings: { type: 'object', additionalProperties: false, properties: values(schema.settings) },
       hidden: schema.static ? { enum: [false, null] } : { type: ['boolean', 'null'] },
     },
   }
@@ -118,8 +115,9 @@ export function configSchema(theme: Theme): Schema {
   return {
     $schema: 'https://json-schema.org/draft/2020-12/schema',
     type: 'object',
+    additionalProperties: false,
     properties: {
-      settings: { type: 'object', properties: values(theme.settings) },
+      settings: { type: 'object', additionalProperties: false, properties: values(theme.settings) },
       pages: {
         type: 'object',
         additionalProperties: false,

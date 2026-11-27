@@ -17,6 +17,9 @@ O pacote é instalado do GitHub, por tag:
 npm install @yampi/storefront-core@github:somosyampi/storefront-core#vX.Y.Z
 ```
 
+Ele é TypeScript sem build: importe-o por um bundler (esbuild, wrangler, Next com
+`transpilePackages`). O Node não tira os tipos de arquivos dentro de `node_modules`.
+
 ```ts
 import type { Model } from '@yampi/storefront-core/model'
 import { resolve } from '@yampi/storefront-core/routes'
@@ -46,13 +49,20 @@ start(config) // no navegador: a sessão, as UTMs no carrinho, as adições e os
 ```
 
 O script da plataforma no navegador é do núcleo, não do tema. A plataforma o injeta em toda
-página, menos na prévia, com a configuração da loja (`PixelConfig`). Ele faz três coisas:
+página, menos na prévia, com a configuração da loja (`PixelConfig`) embutida como JSON com o `<`
+escapado em sequência Unicode, porque ela leva nomes de produto e o termo buscado. Ele faz três
+coisas:
 
-- **UTMs:** guarda as da última campanha no `localStorage` (`yampi_utms`) e as manda em toda
-  chamada ao carrinho do checkout. Numa adição, manda também a recomendação (`recomm_id`) que
-  levou ao produto.
-- **Adições ao carrinho:** vê cada adição pelas chamadas ao checkout. Por isso funciona com o
-  carrinho de qualquer tema.
+- **UTMs:** guarda as da última campanha no `localStorage` (`yampi_utms`) e as manda nas
+  chamadas ao carrinho do checkout. Elas valem como numa sessão: somem depois de duas horas sem
+  visita. O nome e o e-mail (`utm_name` e `utm_email`) valem só na página que os trouxe e não
+  ficam guardados. Numa adição, manda também a recomendação (`recomm_id`) que levou ao produto.
+- **Adições ao carrinho:** vê cada adição pelas chamadas ao checkout, e manda o AddToCart a todos
+  os pixels. Funciona com o carrinho de qualquer tema que chame o checkout por `fetch`, com o
+  corpo JSON como texto; `XMLHttpRequest`, `Request` com corpo, `FormData` e formulário passam sem
+  as UTMs e sem a adição. Numa loja que não pula o carrinho, quem segue da sacola para o carrinho
+  do checkout (`/cart`) gera lá outro AddToCart, com o carrinho todo, na Meta, no TikTok, no
+  Pinterest, no Kwai e no Outbrain.
 - **Pixels, Ana e Konduto:** depois que a página carrega, liga os pixels do lojista (Meta,
   Google Ads, GA4, GTM, TikTok, Pinterest, Kwai, Taboola e Outbrain), o GTM e o GA4 da Yampi, o
   Ana e o Konduto, o antifraude do Yampi Pay, com os eventos de cada página. Os ids da Yampi
@@ -64,8 +74,10 @@ do carrinho. Antes do carrinho existir, ela é um id em `yampi_session`, que o c
 nascer.
 
 O `loader` faz as leituras da loja do pedido, uma por tipo de dado. Na montagem, o valor que o
-tema não aceita mais volta ao padrão, a seção que o tema não tem sai, e o id que a loja não
-devolve some da página.
+tema não aceita mais volta ao padrão, a lista acima do máximo do tema é cortada, a seção que o
+tema não tem, ou com id inválido ou repetido, sai, e o id que a loja não devolve some da página,
+como os dados de um tipo cuja leitura falhou. A seção fixa que uma versão nova do tema põe no
+modelo entra também nas páginas que a loja já gravou.
 
 As páginas são `home`, `product`, `listing`, `search` e `page`. O modelo da busca
 (`templates/search.json`) é opcional: sem ele, a busca usa o modelo e a configuração da vitrine,
@@ -81,10 +93,11 @@ numa seção que ainda não tem conteúdo, como uma vitrine sem coleção. A loj
 esse sinal, e a prévia nunca entra no cache.
 
 O `configSchema` é o que a API usa para conferir em PHP a configuração que o editor grava. Ele
-cobre o formato e os limites de cada campo e de cada página. Quatro regras do validador ficam de
-fora, e a API as confere à parte: id de seção repetido na página, a ordem das seções fixas, o
-tamanho total do texto rico e o passo de um número quando é decimal ou não parte de um múltiplo
-do mínimo. O endereço de imagem é uma aproximação, por expressão regular, do que o validador
-aceita.
+cobre o formato e os limites de cada campo e de cada página e, como o validador, recusa a chave
+que a configuração não usa e o campo que o tema não declara, nas configurações globais e nas de
+cada seção. Quatro regras do validador ficam de fora, e a API as confere à parte: id de seção
+repetido na página, a ordem das seções fixas, o tamanho total do texto rico e o passo de um número
+quando é decimal ou não parte de um múltiplo do mínimo. O endereço de imagem é uma aproximação,
+por expressão regular, do que o validador aceita.
 
 O repositório é privado por enquanto: instalar pede acesso a ele.

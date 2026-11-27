@@ -11,7 +11,6 @@ const config = (overrides: Partial<PixelConfig> = {}): PixelConfig => ({
   store: { id: 3, alias: 'loja' },
   pixels: {},
   cart: 'https://pay.example/cart/items',
-  skipCart: false,
   page: product,
   ...overrides,
 })
@@ -49,12 +48,12 @@ test('o pixel comum da Meta vai pelo navegador, e o com token, pela rota da API'
     { to: 'fbq', args: ['init', '222'] },
     { to: 'fbq', args: ['track', 'PageView'] },
     { to: 'fbq', args: ['trackSingle', '111', 'ViewContent', view] },
-    { to: 'capi', args: [2, 'ViewContent', view] },
+    { to: 'capi', args: ['https://api.example/events', 2, 'ViewContent', view] },
   ])
   assert.equal(to(pixelCalls(config({ pixels }), { type: 'page', page: product }, visit), 'capi').length, 0)
 })
 
-test('sem pular o carrinho, só o Google recebe a adição: o /cart do checkout avisa os outros', () => {
+test('toda adição observada vai a todos os serviços', () => {
   const pixels = {
     facebook: [{ id: 1, pixel_id: '111', facebook_type: 'default' }],
     google: [{ id: 3, pixel_id: '999' }],
@@ -66,16 +65,14 @@ test('sem pular o carrinho, só o Google recebe a adição: o /cart do checkout 
   }
   const added = { type: 'add_to_cart' as const, items: [{ ...bag, quantity: 2 }] }
 
-  const kept = pixelCalls(config({ pixels, ga4: 'G-1' }), added, visit)
-  assert.deepEqual([...new Set(kept.map((call) => call.to))], ['gtag'])
+  const calls = pixelCalls(config({ pixels, ga4: 'G-1' }), added, visit)
+  assert.deepEqual([...new Set(calls.map((call) => call.to))], ['fbq', 'gtag', 'ttq', 'pintrk', 'kwaiq', '_tfa', 'obApi'])
+  const google = to(calls, 'gtag')
   assert.deepEqual(
-    kept.map((call) => (call.args[2] as { send_to: string; value: number }).send_to),
+    google.map((call) => (call.args[2] as { send_to: string; value: number }).send_to),
     ['googlePixel', ['storeAnalytics']],
   )
-  assert.equal((kept[1].args[2] as { value: number }).value, 399.8)
-
-  const skipped = pixelCalls(config({ pixels, ga4: 'G-1', skipCart: true }), added, visit)
-  assert.deepEqual([...new Set(skipped.map((call) => call.to))], ['fbq', 'gtag', 'ttq', 'pintrk', 'kwaiq', '_tfa', 'obApi'])
+  assert.equal((google[1].args[2] as { value: number }).value, 399.8)
 })
 
 test('o Google Ads ganha o prefixo AW- e o GA4 da loja fica no grupo dela', () => {
@@ -154,4 +151,5 @@ test('a origem da visita sai das rotas da loja', () => {
   assert.equal(referrerType(`${origin}/busca?q=bolsa`, origin), 'search')
   assert.equal(referrerType(`${origin}/bolsas`, origin), 'category')
   assert.equal(referrerType(`${origin}/verao/l`, origin), 'category')
+  assert.equal(referrerType(`${origin}/atendimento/contato`, origin), 'category')
 })
