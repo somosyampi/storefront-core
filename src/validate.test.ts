@@ -329,3 +329,20 @@ test('o texto rico é JSON de parágrafos, listas e trechos marcados, nunca HTML
     /blocos/,
   )
 })
+
+test('o modelo da busca é opcional, e só um tema com ele aceita configuração da busca', () => {
+  const theme = eleganzio()
+  assert.deepEqual(validateTheme(theme), [])
+  assert.deepEqual(
+    validateConfig(theme, { pages: { search: { sections: [] } } }).map((problem) => problem.file),
+    ['pages/search.json'],
+  )
+  theme.templates.search = { sections: [{ id: 'main', type: 'listing-main' }] }
+  assert.deepEqual(
+    validateTheme(theme).map((problem) => problem.file),
+    ['templates/search.json'],
+  )
+  theme.sections['listing-main'].pages = ['listing', 'search']
+  assert.deepEqual(validateTheme(theme), [])
+  assert.deepEqual(validateConfig(theme, { pages: { search: { sections: [{ id: 'main', type: 'listing-main' }] } } }), [])
+})

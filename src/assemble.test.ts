@@ -104,3 +104,12 @@ test('sem configuração da página vale o modelo do tema, e a seção fixa não
     [['main', { zoom: false }]],
   )
 })
+
+test('a busca sem modelo próprio usa o da vitrine e a configuração dela; com modelo, o seu', async () => {
+  const theme = eleganzio()
+  const ids = async (config: any) => (await assemble(theme, config, 'search', shop())).sections.map(({ id, type }) => `${id}:${type}`)
+  assert.deepEqual(await ids({ pages: { listing: { sections: [{ id: 'vitrine', type: 'listing-main' }] } } }), ['vitrine:listing-main'])
+  theme.templates.search = { sections: [{ id: 'busca', type: 'listing-main' }] }
+  theme.sections['listing-main'].pages = ['listing', 'search']
+  assert.deepEqual(await ids({}), ['busca:listing-main'])
+})

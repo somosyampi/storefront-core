@@ -1,7 +1,7 @@
 import type { Banner } from '@yampi/store-components/lib/home'
 import type { CardProduct } from '@yampi/store-components/lib/types'
 import type { CategoryValue, CollectionValue, ReviewValue, SectionModel } from './model.ts'
-import type { Config, PageKind, Setting, Theme, Values } from './theme.ts'
+import { templateKind, type Config, type PageKind, type Setting, type Template, type Theme, type Values } from './theme.ts'
 import { valueProblem } from './validate.ts'
 
 export type Loader = {
@@ -36,14 +36,15 @@ function read(settings: Setting[], values: unknown): Values {
 
 export async function assemble(theme: Theme, config: Config, page: PageKind, load: Loader): Promise<Assembled> {
   config = structuredClone(config)
-  const own = config.pages?.[page]
-  const instances = (isObject(own) && Array.isArray(own.sections) ? own.sections : theme.templates[page].sections).filter(
+  const kind = templateKind(theme, page)
+  const own = config.pages?.[kind]
+  const instances = (isObject(own) && Array.isArray(own.sections) ? own.sections : (theme.templates[kind] as Template).sections).filter(
     (instance) =>
       isObject(instance) &&
       typeof instance.id === 'string' &&
       typeof instance.type === 'string' &&
       Object.hasOwn(theme.sections, instance.type) &&
-      theme.sections[instance.type].pages.includes(page) &&
+      theme.sections[instance.type].pages.includes(kind) &&
       (instance.hidden !== true || theme.sections[instance.type].static === true),
   )
   const globals = read(theme.settings, config.settings)

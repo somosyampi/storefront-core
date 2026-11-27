@@ -350,7 +350,7 @@ export function validateTheme(theme: ThemeFiles): Problem[] {
       } as SectionSchema
   }
 
-  for (const page of PAGES) if (!Object.hasOwn(templates, page)) problems.push({ file: `templates/${page}.json`, path: '', message: 'falta o modelo desta página' })
+  for (const page of PAGES) if (page !== 'search' && !Object.hasOwn(templates, page)) problems.push({ file: `templates/${page}.json`, path: '', message: 'falta o modelo desta página' })
   for (const [page, template] of Object.entries(templates)) {
     const report = reporter(`templates/${page}.json`)
     if (!PAGES.includes(page as PageKind)) report('', `página desconhecida: use ${PAGES.join(', ')}`)
@@ -388,7 +388,8 @@ export function validateConfig(theme: Theme, config: unknown): Problem[] {
   for (const [page, value] of Object.entries(config.pages)) {
     const report = reporter(`pages/${page}.json`)
     if (!PAGES.includes(page as PageKind)) report('', `página desconhecida: use ${PAGES.join(', ')}`)
-    else checkSections(theme.sections, page as PageKind, value, report, 'store', theme.templates[page as PageKind])
+    else if (!theme.templates[page as PageKind]) report('', 'o tema não tem modelo de busca: a busca segue a configuração da vitrine')
+    else checkSections(theme.sections, page as PageKind, value, report, 'store', theme.templates[page as PageKind] as Template)
   }
   return problems
 }
