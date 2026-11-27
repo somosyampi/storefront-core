@@ -28,7 +28,9 @@ function read(settings: Setting[], values: unknown): Values {
     settings.map((setting) => {
       const given = Object.hasOwn(source, setting.id) ? source[setting.id] : undefined
       const fallback = (setting as { default?: unknown }).default ?? (LISTS.has(setting.type) ? [] : null)
-      const value = given !== undefined && given !== null && valueProblem(setting, given) === null ? given : fallback
+      // Numa lista só a forma decide: o campo inválido de um item volta ao padrão no read do item, sem levar a lista.
+      const checked = setting.type === 'list' ? { ...setting, fields: [] } : setting
+      const value = given !== undefined && given !== null && valueProblem(checked, given) === null ? given : fallback
       return [setting.id, setting.type === 'list' ? (value as Values[]).map((item) => read(setting.fields, item)) : value]
     }),
   )

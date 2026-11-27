@@ -89,6 +89,16 @@ test('valor que o tema não aceita volta ao padrão, e seção que o tema não t
   assert.deepEqual(page.sections[1].settings, { title: 'Novidades', collection: null, layout: 'carousel', columns: 4 })
 })
 
+test('na lista, o campo inválido volta ao padrão só no item dele', async () => {
+  const config = store()
+  config.pages.home.sections[2].settings = { items: [{ icon: 'card', text: 'Até 6x sem juros' }, { icon: 'rocket', text: 'Troca grátis' }] }
+  const page = await assemble(eleganzio(), config, 'home', shop())
+  assert.deepEqual(page.sections.find((section) => section.id === 'perks')!.settings.items, [
+    { icon: 'card', text: 'Até 6x sem juros' },
+    { icon: null, text: 'Troca grátis' },
+  ])
+})
+
 test('sem configuração da página vale o modelo do tema, e a seção fixa não se esconde', async () => {
   const calls: unknown[] = []
   const [hero, shelf, perks] = await settingsOf(eleganzio(), {}, 'home', shop(calls))
