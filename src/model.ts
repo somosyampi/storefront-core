@@ -92,6 +92,8 @@ export type Model = {
   sections: SectionModel[]
   /** O topo e o rodapé, quando o tema os monta com seções. Opcional: uma plataforma anterior aos grupos não o manda. */
   groups?: Record<GroupKind, SectionModel[]>
+  /** A página vai para a prévia do editor, que nunca entra no cache: o tema pode mostrar exemplos onde falta conteúdo. */
+  preview?: boolean
   searchUrl: string
   siteUrl: string
 } & (

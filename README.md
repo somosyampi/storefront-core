@@ -49,6 +49,10 @@ valem para todas as páginas. Cada seção diz onde vale, em `pages` e em `group
 seus grupos em `config.groups`, e `assemble` devolve `groups.header` e `groups.footer` junto das
 seções da página. Um tema sem grupos segue desenhando o topo e o rodapé como quiser.
 
+Na prévia do editor, o modelo vem com `preview: true`. O tema pode usar isso para mostrar exemplos
+numa seção que ainda não tem conteúdo, como uma vitrine sem coleção. A loja publicada nunca recebe
+esse sinal, e a prévia nunca entra no cache.
+
 O `configSchema` é o que a API usa para conferir em PHP a configuração que o editor grava. Ele
 cobre o formato e os limites de cada campo e de cada página. Quatro regras do validador ficam de
 fora, e a API as confere à parte: id de seção repetido na página, a ordem das seções fixas, o
