@@ -54,8 +54,8 @@ escapado em sequência Unicode, porque ela leva nomes de produto e o termo busca
 coisas:
 
 - **UTMs:** guarda as da última campanha no `localStorage` (`yampi_utms`) e as manda nas
-  chamadas ao carrinho do checkout. Elas valem como numa sessão: somem depois de duas horas sem
-  visita. O nome e o e-mail (`utm_name` e `utm_email`) valem só na página que os trouxe e não
+  chamadas ao carrinho do checkout. Elas valem por 30 dias desde a página que as trouxe, e uma
+  campanha nova toma o lugar da anterior. O nome e o e-mail (`utm_name` e `utm_email`) valem só na página que os trouxe e não
   ficam guardados. Numa adição, manda também a recomendação (`recomm_id`) que levou ao produto.
 - **Adições ao carrinho:** vê cada adição pelas chamadas ao checkout, e manda o AddToCart a todos
   os pixels. Funciona com o carrinho de qualquer tema que chame o checkout por `fetch`, com o
