@@ -1,4 +1,4 @@
-import { IMAGE_HOSTS, PAGES, type PageKind, type SectionSchema, type Setting, type Template, type Theme } from './theme.ts'
+import { GROUPS, IMAGE_HOSTS, PAGES, allows, type Place, type SectionSchema, type Setting, type Template, type Theme } from './theme.ts'
 import { COLOR, LENGTH, LINK, MAX_IDS, MAX_ITEMS, MAX_RUNS, MAX_SECTIONS, SECTION_ID } from './validate.ts'
 
 type Schema = Record<string, unknown>
@@ -91,9 +91,9 @@ function instance(type: string, schema: SectionSchema, ids: string[] | null): Sc
   }
 }
 
-function page(theme: Theme, kind: PageKind): Schema {
-  const types = Object.entries(theme.sections).filter(([, schema]) => schema.pages.includes(kind))
-  const fixed = (theme.templates[kind] as Template).sections.filter((section) => theme.sections[section.type]?.static)
+function place(theme: Theme, where: Place, template: Template): Schema {
+  const types = Object.entries(theme.sections).filter(([, schema]) => allows(schema, where))
+  const fixed = template.sections.filter((section) => theme.sections[section.type]?.static)
   const has = (properties: Schema) => ({ type: 'object', required: Object.keys(properties), properties })
   const rules = [
     ...types.flatMap(([type, schema]) => (schema.limit ? [{ contains: has({ type: { const: type } }), minContains: 0, maxContains: schema.limit }] : [])),
@@ -120,7 +120,16 @@ export function configSchema(theme: Theme): Schema {
     type: 'object',
     properties: {
       settings: { type: 'object', properties: values(theme.settings) },
-      pages: { type: 'object', additionalProperties: false, properties: Object.fromEntries(PAGES.filter((kind) => theme.templates[kind]).map((kind) => [kind, page(theme, kind)])) },
+      pages: {
+        type: 'object',
+        additionalProperties: false,
+        properties: Object.fromEntries(PAGES.flatMap((kind) => (theme.templates[kind] ? [[kind, place(theme, kind, theme.templates[kind] as Template)]] : []))),
+      },
+      groups: {
+        type: 'object',
+        additionalProperties: false,
+        properties: Object.fromEntries(GROUPS.flatMap((group) => (theme.groups?.[group] ? [[group, place(theme, group, theme.groups[group] as Template)]] : []))),
+      },
     },
     $defs: DEFS,
   }

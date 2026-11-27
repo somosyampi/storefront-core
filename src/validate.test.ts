@@ -346,3 +346,33 @@ test('o modelo da busca é opcional, e só um tema com ele aceita configuração
   assert.deepEqual(validateTheme(theme), [])
   assert.deepEqual(validateConfig(theme, { pages: { search: { sections: [{ id: 'main', type: 'listing-main' }] } } }), [])
 })
+
+test('os grupos seguem as regras das páginas: grupo conhecido, seção que vale nele e a fixa no modelo', () => {
+  const theme: any = eleganzio()
+  theme.sections.notice = { name: 'Aviso', pages: [], groups: ['header'], settings: [] }
+  theme.sections.header = { name: 'Cabeçalho', pages: [], groups: ['header'], static: true, settings: [] }
+  theme.groups = { header: { sections: [{ id: 'aviso', type: 'notice' }, { id: 'topo', type: 'header' }] } }
+  assert.deepEqual(validateTheme(theme), [])
+  theme.groups = { header: { sections: [{ id: 'aviso', type: 'notice' }, { id: 'vantagens', type: 'perks' }] }, sidebar: { sections: [] } }
+  assert.deepEqual(
+    validateTheme(theme).map((problem) => `${problem.file} ${problem.path}`),
+    ['groups/header.json sections[1].type', 'groups/sidebar.json ', 'groups/header.json sections'],
+  )
+  theme.sections.orphan = { name: 'Solta', pages: [], settings: [] }
+  assert.ok(validateTheme(theme).some((problem) => problem.file === 'sections/orphan/schema.json' && problem.path === 'pages'))
+})
+
+test('a loja só configura os grupos que o tema tem', () => {
+  const theme = eleganzio()
+  assert.deepEqual(
+    validateConfig(theme, { groups: { header: { sections: [] } } }).map((problem) => problem.message),
+    ['o tema não tem o grupo header'],
+  )
+  theme.sections.header = { name: 'Cabeçalho', pages: [], groups: ['header'], static: true, settings: [] }
+  theme.groups = { header: { sections: [{ id: 'topo', type: 'header' }] } }
+  assert.deepEqual(validateConfig(theme, { groups: { header: { sections: [{ id: 'topo', type: 'header' }] } } }), [])
+  assert.deepEqual(
+    validateConfig(theme, { groups: { header: { sections: [] } } }).map((problem) => problem.message),
+    ['falta a seção fixa topo'],
+  )
+})

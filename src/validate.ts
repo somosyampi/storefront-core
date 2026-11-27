@@ -1,8 +1,8 @@
 import { MODEL_VERSION } from './model.ts'
-import { DIRECTIVES, IMAGE_HOSTS, PAGES, type Directive, type PageKind, type SectionSchema, type Setting, type Template, type Theme } from './theme.ts'
+import { DIRECTIVES, GROUPS, IMAGE_HOSTS, PAGES, allows, isGroup, type Directive, type PageKind, type Place, type SectionSchema, type Setting, type Template, type Theme } from './theme.ts'
 
 export type Problem = { file: string; path: string; message: string }
-export type ThemeFiles = { manifest: unknown; settings: unknown; sections: Record<string, unknown>; templates: Record<string, unknown>; presets?: Record<string, unknown> }
+export type ThemeFiles = { manifest: unknown; settings: unknown; sections: Record<string, unknown>; templates: Record<string, unknown>; groups?: Record<string, unknown>; presets?: Record<string, unknown> }
 
 type Report = (path: string, message: string) => void
 type Mode = 'theme' | 'store'
@@ -261,7 +261,7 @@ function checkValues(settings: Setting[], values: unknown, report: Report, path:
   }
 }
 
-function checkSections(sections: Record<string, SectionSchema>, page: PageKind, value: unknown, report: Report, mode: Mode, template?: Template) {
+function checkSections(sections: Record<string, SectionSchema>, place: Place, value: unknown, report: Report, mode: Mode, template?: Template) {
   if (!isObject(value) || !Array.isArray(value.sections)) return report('sections', 'esperava { "sections": [...] }')
   if (mode === 'theme') for (const key of unknownKeys(value, ['sections'])) report(key, 'o modelo não usa esta chave')
   const list: unknown[] = value.sections
@@ -277,7 +277,7 @@ function checkSections(sections: Record<string, SectionSchema>, page: PageKind, 
     for (const key of unknownKeys(instance, ['id', 'type', 'settings', 'hidden'])) report(`${at}.${key}`, 'a seção não usa esta chave')
     const schema = typeof instance.type === 'string' && Object.hasOwn(sections, instance.type) ? sections[instance.type] : undefined
     if (!schema) return report(`${at}.type`, typeof instance.type === 'string' ? `o tema não tem a seção ${instance.type}` : 'esperava o tipo da seção')
-    if (!schema.pages.includes(page)) report(`${at}.type`, `${instance.type} não vale em ${page}`)
+    if (!allows(schema, place)) report(`${at}.type`, `${instance.type} não vale em ${place}`)
     const count = (counts.get(instance.type) ?? 0) + 1
     counts.set(instance.type, count)
     if (schema.limit !== undefined && count > schema.limit) report(`${at}.type`, `${instance.type} vai no máximo ${schema.limit} vez(es) por página`)
@@ -333,15 +333,19 @@ export function validateTheme(theme: ThemeFiles): Problem[] {
       report('', 'esperava um objeto')
       continue
     }
-    for (const key of unknownKeys(schema, ['name', 'icon', 'pages', 'limit', 'static', 'settings'])) report(key, 'a seção não usa esta chave')
+    for (const key of unknownKeys(schema, ['name', 'icon', 'pages', 'groups', 'limit', 'static', 'settings'])) report(key, 'a seção não usa esta chave')
     if (!isPlain(schema.name)) report('name', PLAIN)
     if ('icon' in schema && (typeof schema.icon !== 'string' || !/^[a-z0-9-]+$/.test(schema.icon))) report('icon', 'esperava o nome de um ícone, como grid')
-    const pages = Array.isArray(schema.pages) && schema.pages.length > 0 && schema.pages.every((page) => PAGES.includes(page))
+    const pages = Array.isArray(schema.pages) && schema.pages.every((page) => PAGES.includes(page))
+    const groups = !('groups' in schema) || (Array.isArray(schema.groups) && schema.groups.every((group) => isGroup(group)))
     if (!pages) report('pages', `esperava páginas entre ${PAGES.join(', ')}`)
+    if (!groups) report('groups', `esperava grupos entre ${GROUPS.join(', ')}`)
+    const placed = pages && groups && (schema.pages as unknown[]).length + ((schema.groups as unknown[] | undefined)?.length ?? 0) > 0
+    if (pages && groups && !placed) report('pages', 'a seção precisa valer em alguma página ou grupo')
     if ('limit' in schema && !isCount(schema.limit, MAX_SECTIONS)) report('limit', `de 1 a ${MAX_SECTIONS}`)
     if ('static' in schema && typeof schema.static !== 'boolean') report('static', 'esperava verdadeiro ou falso')
     checkSettings(schema.settings, report, 'settings')
-    if (pages && Array.isArray(schema.settings))
+    if (placed && Array.isArray(schema.settings))
       sections[type] = {
         ...schema,
         limit: isCount(schema.limit, MAX_SECTIONS) ? schema.limit : undefined,
@@ -356,12 +360,20 @@ export function validateTheme(theme: ThemeFiles): Problem[] {
     if (!PAGES.includes(page as PageKind)) report('', `página desconhecida: use ${PAGES.join(', ')}`)
     else checkSections(sections, page as PageKind, template, report, 'theme')
   }
+  if (theme.groups !== undefined && !isObject(theme.groups)) problems.push({ file: 'groups', path: '', message: 'esperava um objeto com um modelo por grupo' })
+  const groupTemplates = isObject(theme.groups) ? theme.groups : {}
+  for (const [group, template] of Object.entries(groupTemplates)) {
+    const report = reporter(`groups/${group}.json`)
+    if (!isGroup(group)) report('', `grupo desconhecido: use ${GROUPS.join(', ')}`)
+    else checkSections(sections, group, template, report, 'theme')
+  }
   for (const [type, schema] of Object.entries(sections))
-    for (const page of schema.static ? schema.pages : []) {
-      const template = templates[page]
+    for (const [file, template] of [
+      ...(schema.static ? schema.pages : []).map((page) => [`templates/${page}.json`, templates[page]]),
+      ...(schema.static ? (schema.groups ?? []) : []).map((group) => [`groups/${group}.json`, groupTemplates[group]]),
+    ] as [string, unknown][])
       if (isObject(template) && Array.isArray(template.sections) && !template.sections.some((instance) => isObject(instance) && instance.type === type))
-        problems.push({ file: `templates/${page}.json`, path: 'sections', message: `falta a seção fixa ${type}` })
-    }
+        problems.push({ file, path: 'sections', message: `falta a seção fixa ${type}` })
 
   for (const [name, preset] of Object.entries(isObject(theme.presets) ? theme.presets : {})) {
     const report = reporter(`config/presets/${name}.json`)
@@ -383,13 +395,19 @@ export function validateConfig(theme: Theme, config: unknown): Problem[] {
   const reporter = (file: string): Report => (path, message) => void problems.push({ file, path, message })
   if (!isObject(config)) return [{ file: 'settings.json', path: '', message: 'esperava { "settings": {...}, "pages": {...} }' }]
   checkValues(theme.settings, config.settings, reporter('settings.json'), '', 'store')
-  if (config.pages === undefined) return problems
-  if (!isObject(config.pages)) return [...problems, { file: 'pages', path: '', message: 'esperava um objeto com uma entrada por página' }]
-  for (const [page, value] of Object.entries(config.pages)) {
+  if (config.pages !== undefined && !isObject(config.pages)) problems.push({ file: 'pages', path: '', message: 'esperava um objeto com uma entrada por página' })
+  for (const [page, value] of Object.entries(isObject(config.pages) ? config.pages : {})) {
     const report = reporter(`pages/${page}.json`)
     if (!PAGES.includes(page as PageKind)) report('', `página desconhecida: use ${PAGES.join(', ')}`)
     else if (!theme.templates[page as PageKind]) report('', 'o tema não tem modelo de busca: a busca segue a configuração da vitrine')
     else checkSections(theme.sections, page as PageKind, value, report, 'store', theme.templates[page as PageKind] as Template)
+  }
+  if (config.groups !== undefined && !isObject(config.groups)) problems.push({ file: 'groups', path: '', message: 'esperava um objeto com uma entrada por grupo' })
+  for (const [group, value] of Object.entries(isObject(config.groups) ? config.groups : {})) {
+    const report = reporter(`groups/${group}.json`)
+    if (!isGroup(group)) report('', `grupo desconhecido: use ${GROUPS.join(', ')}`)
+    else if (!theme.groups?.[group]) report('', `o tema não tem o grupo ${group}`)
+    else checkSections(theme.sections, group, value, report, 'store', theme.groups[group])
   }
   return problems
 }

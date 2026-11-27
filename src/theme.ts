@@ -37,7 +37,15 @@ export type Setting =
   | (Base<'products' | 'banners' | 'reviews'> & { max?: number })
   | (Base<'list'> & { fields: Setting[]; max?: number; default?: Values[] })
 
-export type SectionSchema = { name: string; icon?: string; pages: PageKind[]; limit?: number; static?: boolean; settings: Setting[] }
+/** Grupos de seções que valem para todas as páginas, como o topo e o rodapé. */
+export const GROUPS = ['header', 'footer'] as const
+export type GroupKind = (typeof GROUPS)[number]
+export type Place = PageKind | GroupKind
+
+export type SectionSchema = { name: string; icon?: string; pages: PageKind[]; groups?: GroupKind[]; limit?: number; static?: boolean; settings: Setting[] }
+
+export const isGroup = (place: string): place is GroupKind => (GROUPS as readonly string[]).includes(place)
+export const allows = (schema: SectionSchema, place: Place) => (isGroup(place) ? (schema.groups ?? []).includes(place) : schema.pages.includes(place))
 
 export type Values = Record<string, unknown>
 export type SectionInstance = { id: string; type: string; settings?: Values; hidden?: boolean }
@@ -49,10 +57,11 @@ export type Theme = {
   settings: Setting[]
   sections: Record<string, SectionSchema>
   templates: Record<Exclude<PageKind, 'search'>, Template> & { search?: Template }
+  groups?: Partial<Record<GroupKind, Template>>
   presets?: Record<string, Preset>
 }
 
 /** O modelo que a página usa: a busca sem modelo próprio usa o da vitrine. */
 export const templateKind = (theme: Theme, page: PageKind): PageKind => (page === 'search' && !theme.templates.search ? 'listing' : page)
 
-export type Config = { settings?: Values; pages?: Partial<Record<PageKind, Template>> }
+export type Config = { settings?: Values; pages?: Partial<Record<PageKind, Template>>; groups?: Partial<Record<GroupKind, Template>> }

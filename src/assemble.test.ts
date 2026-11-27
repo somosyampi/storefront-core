@@ -113,3 +113,24 @@ test('a busca sem modelo próprio usa o da vitrine e a configuração dela; com 
   theme.sections['listing-main'].pages = ['listing', 'search']
   assert.deepEqual(await ids({}), ['busca:listing-main'])
 })
+
+const withGroups = () => {
+  const theme = eleganzio()
+  theme.sections.notice = { name: 'Aviso', pages: [], groups: ['header'], limit: 1, settings: [{ id: 'text', type: 'text', label: 'Texto', default: 'Frete grátis' }] }
+  theme.sections.header = { name: 'Cabeçalho', pages: [], groups: ['header'], static: true, settings: [{ id: 'banners', type: 'banners', label: 'Banners' }] }
+  theme.groups = { header: { sections: [{ id: 'aviso', type: 'notice' }, { id: 'topo', type: 'header' }] } }
+  return theme
+}
+
+test('monta os grupos com os da loja ou os do tema, e lê os dados deles com os da página', async () => {
+  const theme = withGroups()
+  const calls: unknown[] = []
+  const config = { pages: { home: { sections: [{ id: 'hero', type: 'hero', settings: { banners: [10] } }] } }, groups: { header: { sections: [{ id: 'topo', type: 'header', settings: { banners: [11] } }, { id: 'perks', type: 'perks' }] } } }
+  const page = await assemble(theme, config, 'home', shop(calls))
+  assert.deepEqual(page.groups.header, [{ id: 'topo', type: 'header', settings: { banners: [banner(11)] } }])
+  assert.deepEqual(page.groups.footer, [])
+  assert.deepEqual(calls, [['banners', [10, 11]]])
+  const published = await assemble(theme, {}, 'home', shop())
+  assert.deepEqual(published.groups.header.map(({ id }) => id), ['aviso', 'topo'])
+  assert.equal(published.groups.header[0].settings.text, 'Frete grátis')
+})
