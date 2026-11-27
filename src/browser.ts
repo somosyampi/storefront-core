@@ -1,4 +1,4 @@
-import { pixelCalls, pixelScripts, referrerType, type Call, type Item, type PixelConfig, type PixelEvent, type Visit } from './pixels.ts'
+import { kondutoTags, pixelCalls, pixelScripts, referrerType, type Call, type Item, type PixelConfig, type PixelEvent, type PixelPage, type Visit } from './pixels.ts'
 
 export const CART_TOKEN = 'yampi_cart_token'
 export const SESSION = 'yampi_session'
@@ -24,12 +24,12 @@ export function utmsFrom(search: string): Record<string, string> {
   return Object.fromEntries(UTM_KEYS.flatMap((key) => (params.get(key) ? [[key, params.get(key) as string]] : [])))
 }
 
-/** O corpo de uma chamada ao carrinho com as UTMs; o que o carrinho já mandou fica. */
-export function withUtms(body: string, utms: Record<string, string>) {
-  if (!Object.keys(utms).length) return body
+/** O corpo de uma chamada ao carrinho com os campos da plataforma; o que o carrinho já mandou fica. */
+export function withFields(body: string, fields: Record<string, unknown>) {
+  if (!Object.keys(fields).length) return body
   try {
     const data: unknown = JSON.parse(body)
-    return data && typeof data === 'object' && !Array.isArray(data) ? JSON.stringify({ ...utms, ...data }) : body
+    return data && typeof data === 'object' && !Array.isArray(data) ? JSON.stringify({ ...fields, ...data }) : body
   } catch {
     return body
   }
@@ -78,12 +78,13 @@ export function start(config: PixelConfig) {
     else queue.push(event)
   }
 
-  watchCart(config.cart, visit.utms, (items) => emit({ type: 'add_to_cart', items }))
+  watchCart(config.cart, visit, (items) => emit({ type: 'add_to_cart', items }))
 
   // Os serviços de fora só entram depois que a página carregou, para não disputar a rede com ela.
   const boot = () => {
     stubs(config)
-    pixelScripts(config).forEach(inject)
+    pixelScripts(config).forEach((src) => inject(src))
+    if (config.konduto) konduto(config.konduto, config.page, visit.session)
     ready = true
     queue.splice(0).forEach(emit)
   }
@@ -98,7 +99,7 @@ function session() {
   try {
     const known = localStorage.getItem(CART_TOKEN) ?? localStorage.getItem(SESSION)
     if (known) return known
-    const id = Array.from(crypto.getRandomValues(new Uint8Array(20)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+    const id = hex(crypto.getRandomValues(new Uint8Array(20)))
     localStorage.setItem(SESSION, id)
     return id
   } catch {
@@ -118,7 +119,7 @@ function storedUtms(): Record<string, string> {
 }
 
 // O carrinho é do tema, mas fala direto com o checkout: observar essas chamadas vale para qualquer carrinho.
-function watchCart(cart: string, utms: Record<string, string>, added: (items: Item[]) => void) {
+function watchCart(cart: string, { utms, recommendation }: Visit, added: (items: Item[]) => void) {
   const items = new URL(cart)
   const original = window.fetch
 
@@ -128,10 +129,13 @@ function watchCart(cart: string, utms: Record<string, string>, added: (items: It
     const body = init?.body
     if (url.origin !== items.origin || !url.pathname.startsWith(items.pathname) || typeof body !== 'string') return original(input, init)
 
-    const sent = withUtms(body, utms)
-    const response = original(input, { ...init, body: sent })
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
-    if (method === 'POST' && url.pathname === items.pathname) {
+    const adding = method === 'POST' && url.pathname === items.pathname
+    // A recomendação que levou ao produto vai com a adição, como o checkout espera.
+    const recommended = adding && recommendation ? { has_recomm: true, item_metadata: [{ recomm_id: Number(recommendation) || recommendation }] } : {}
+    const sent = withFields(body, { ...utms, ...recommended })
+    const response = original(input, { ...init, body: sent })
+    if (adding) {
       response
         .then((answer) => (answer.ok ? answer.clone().json() : null))
         .then((data) => {
@@ -144,11 +148,35 @@ function watchCart(cart: string, utms: Record<string, string>, added: (items: It
   }
 }
 
-function inject(src: string) {
+function inject(src: string, onload?: () => void, id?: string) {
   const script = document.createElement('script')
   script.async = true
   script.src = src
+  if (id) script.id = id
+  if (onload) script.onload = onload
   document.head.append(script)
+}
+
+const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
+
+// O id do cliente no Konduto é o SHA-1 da sessão, que vira o token do carrinho: liga a visita à análise da compra.
+function konduto(key: string, page: PixelPage, session?: string) {
+  for (const [name, content] of kondutoTags(page)) {
+    const meta = document.createElement('meta')
+    meta.name = name
+    meta.content = content
+    document.head.append(meta)
+  }
+  host.__kdt = host.__kdt || []
+  host.__kdt.push({ public_key: key })
+  inject(
+    'https://i.k-analytix.com/k.js',
+    async () => {
+      if (!session || typeof host.Konduto?.setCustomerID !== 'function') return
+      host.Konduto.setCustomerID(hex(new Uint8Array(await crypto.subtle.digest('SHA-1', new TextEncoder().encode(session)))))
+    },
+    'kdtjs',
+  )
 }
 
 function run(config: PixelConfig, { to, method, instance, args }: Call) {
@@ -183,7 +211,7 @@ function cookie(name: string) {
     ?.slice(name.length + 1)
 }
 
-function stubs({ pixels, ga4, gtm, ana }: PixelConfig) {
+function stubs({ pixels, ga4, gtm, ana, yampi }: PixelConfig) {
   if (pixels.facebook?.length && !host.fbq) {
     const fbq: any = function () {
       if (fbq.callMethod) fbq.callMethod.apply(fbq, arguments)
@@ -193,7 +221,7 @@ function stubs({ pixels, ga4, gtm, ana }: PixelConfig) {
     host.fbq = host._fbq = fbq
   }
 
-  if (pixels.google?.length || ga4 || gtm) {
+  if (pixels.google?.length || ga4 || gtm || yampi?.ga4 || yampi?.gtm) {
     host.dataLayer = host.dataLayer || []
     if (!host.gtag) {
       // O gtag.js só reconhece o objeto `arguments`, não uma lista com os mesmos valores.
@@ -202,7 +230,7 @@ function stubs({ pixels, ga4, gtm, ana }: PixelConfig) {
       }
       host.gtag('js', new Date())
     }
-    if (gtm) host.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' })
+    if (gtm || yampi?.gtm) host.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' })
   }
 
   if (pixels.tiktok?.length) queueing('ttq', 'TiktokAnalyticsObject', 'https://analytics.tiktok.com/i18n/pixel/events.js')

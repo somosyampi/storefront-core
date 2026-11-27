@@ -16,8 +16,8 @@ arquivo, como trabalhar nele.
 - `src/validate.ts`: as regras desse contrato, as mesmas no CLI, na CI do tema e no orquestrador.
 - `src/assemble.ts`: a montagem das seções de uma página: os valores da loja sobre os padrões do
   tema, e os dados da loja lidos de uma vez por tipo.
-- `src/pixels.ts`: os pixels do lojista e o Ana, em funções puras: o que cada serviço recebe em
-  cada página e na adição ao carrinho.
+- `src/pixels.ts`: os pixels do lojista, o GTM e o GA4 da Yampi, o Ana e as meta tags do Konduto,
+  em funções puras: o que cada serviço recebe em cada página e na adição ao carrinho.
 - `src/browser.ts`: o script da plataforma no navegador, com a sessão, as UTMs nas chamadas ao
   carrinho do checkout, a observação das adições e os serviços de fora, que só entram depois que
   a página carrega.

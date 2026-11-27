@@ -49,11 +49,14 @@ O script da plataforma no navegador é do núcleo, não do tema. A plataforma o 
 página, menos na prévia, com a configuração da loja (`PixelConfig`). Ele faz três coisas:
 
 - **UTMs:** guarda as da última campanha no `localStorage` (`yampi_utms`) e as manda em toda
-  chamada ao carrinho do checkout.
+  chamada ao carrinho do checkout. Numa adição, manda também a recomendação (`recomm_id`) que
+  levou ao produto.
 - **Adições ao carrinho:** vê cada adição pelas chamadas ao checkout. Por isso funciona com o
   carrinho de qualquer tema.
-- **Pixels e Ana:** depois que a página carrega, liga os pixels do lojista (Meta, Google Ads,
-  GA4, GTM, TikTok, Pinterest, Kwai, Taboola e Outbrain) e o Ana, com os eventos de cada página.
+- **Pixels, Ana e Konduto:** depois que a página carrega, liga os pixels do lojista (Meta,
+  Google Ads, GA4, GTM, TikTok, Pinterest, Kwai, Taboola e Outbrain), o GTM e o GA4 da Yampi, o
+  Ana e o Konduto, o antifraude do Yampi Pay, com os eventos de cada página. Os ids da Yampi
+  vêm da plataforma: o núcleo não guarda conta nenhuma.
 
 O pixel da Meta com token manda os eventos pela rota pública da API
 (`POST /{alias}/public/catalog/pixels/events`); o comum, pelo navegador. A sessão do Ana é o token
