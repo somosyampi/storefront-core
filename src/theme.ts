@@ -1,4 +1,4 @@
-export const PAGES = ['home', 'product', 'listing', 'page'] as const
+export const PAGES = ['home', 'product', 'listing', 'search', 'page'] as const
 export type PageKind = (typeof PAGES)[number]
 
 export const DIRECTIVES = ['connect', 'font', 'frame', 'img', 'media', 'script'] as const
@@ -48,8 +48,11 @@ export type Theme = {
   manifest: Manifest
   settings: Setting[]
   sections: Record<string, SectionSchema>
-  templates: Record<PageKind, Template>
+  templates: Record<Exclude<PageKind, 'search'>, Template> & { search?: Template }
   presets?: Record<string, Preset>
 }
+
+/** O modelo que a página usa: a busca sem modelo próprio usa o da vitrine. */
+export const templateKind = (theme: Theme, page: PageKind): PageKind => (page === 'search' && !theme.templates.search ? 'listing' : page)
 
 export type Config = { settings?: Values; pages?: Partial<Record<PageKind, Template>> }

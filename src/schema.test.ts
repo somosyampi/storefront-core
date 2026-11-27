@@ -68,3 +68,12 @@ test('a página sem tipo de seção aceita só a lista vazia', () => {
   assert.equal(accept({ pages: { listing: { sections: [] } } }), true)
   assert.equal(accept({ pages: { listing: { sections: [{ id: 'main', type: 'listing-main' }] } } }), false)
 })
+
+test('a busca só entra no schema quando o tema tem modelo para ela', () => {
+  const theme = eleganzio()
+  const pages = () => Object.keys((configSchema(theme) as any).properties.pages.properties)
+  assert.equal(pages().includes('search'), false)
+  theme.templates.search = { sections: [{ id: 'main', type: 'listing-main' }] }
+  theme.sections['listing-main'].pages = ['listing', 'search']
+  assert.equal(pages().includes('search'), true)
+})

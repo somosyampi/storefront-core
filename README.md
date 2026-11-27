@@ -40,6 +40,10 @@ O `loader` faz as leituras da loja do pedido, uma por tipo de dado. Na montagem,
 tema não aceita mais volta ao padrão, a seção que o tema não tem sai, e o id que a loja não
 devolve some da página.
 
+As páginas são `home`, `product`, `listing`, `search` e `page`. O modelo da busca
+(`templates/search.json`) é opcional: sem ele, a busca usa o modelo e a configuração da vitrine,
+e `templateKind(theme, page)`, de `@yampi/storefront-core/theme`, diz qual modelo a página usa.
+
 O `configSchema` é o que a API usa para conferir em PHP a configuração que o editor grava. Ele
 cobre o formato e os limites de cada campo e de cada página. Quatro regras do validador ficam de
 fora, e a API as confere à parte: id de seção repetido na página, a ordem das seções fixas, o
