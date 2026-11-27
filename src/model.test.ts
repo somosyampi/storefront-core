@@ -1,9 +1,6 @@
-import assert from 'node:assert/strict'
-import { test } from 'node:test'
 import { MODEL_VERSION, type Model } from './model.ts'
 
-test('a versão continua literal num modelo montado sem anotação', () => {
-  const base = () => ({ version: MODEL_VERSION })
-  const model: Pick<Model, 'version'> = base()
-  assert.equal(model.version, 2)
-})
+// Quem confere isto é o `npm run typecheck`: sem o `as const`, a versão de um modelo montado sem anotação vira `number` e
+// não cabe no `Model`.
+const base = () => ({ version: MODEL_VERSION })
+const built: Pick<Model, 'version'> = base()

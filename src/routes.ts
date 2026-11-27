@@ -83,7 +83,7 @@ function match(rules: Rule[], path: string) {
   return null
 }
 
-const decode = (path: string) => {
+export const decode = (path: string) => {
   try {
     return decodeURIComponent(path)
   } catch {

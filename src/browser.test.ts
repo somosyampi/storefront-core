@@ -1,6 +1,83 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addedItems, utmsFrom, withFields } from './browser.ts'
+import { addedItems, start, utmsFrom, withFields } from './browser.ts'
+import type { PixelConfig } from './pixels.ts'
+
+const CART = 'https://pay.example/cart/items'
+const HOUR = 60 * 60 * 1000
+
+// Um navegador de mentira, só com o que o script toca: a página já carregou e o ocioso roda na hora.
+function visit(address: string, config: Partial<PixelConfig> = {}, stored: Record<string, string> = {}, cookie = '') {
+  const storage = new Map(Object.entries(stored))
+  const sent: { input: unknown; init?: RequestInit }[] = []
+  const beacons: URLSearchParams[] = []
+  const fakes = {
+    window: globalThis,
+    location: new URL(address),
+    localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) },
+    document: { referrer: '', readyState: 'complete', cookie, head: { append() {} }, createElement: () => ({}) },
+    navigator: { sendBeacon: (_url: string, body: URLSearchParams) => beacons.push(body) },
+    requestIdleCallback: (callback: () => void) => callback(),
+    dataLayer: [],
+    fetch: async (input: unknown, init?: RequestInit) => {
+      sent.push({ input, init })
+      return Response.json({ cart: { items: [{ product_id: 7, product_option_id: 70, name: 'Bolsa', price: '10' }] } })
+    },
+  }
+  for (const [name, value] of Object.entries(fakes)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+  start({ store: { id: 1, alias: 'loja' }, pixels: {}, cart: CART, page: { kind: 'home' }, ...config })
+  return { storage, sent, beacons, body: () => JSON.parse(sent.at(-1)?.init?.body as string) }
+}
+
+const add = () => fetch(CART, { method: 'POST', body: '{"product_option_id":[70],"quantity":[1]}' })
+
+test('as UTMs valem duas horas sem visita, e o nome e o e-mail só na página que os trouxe', async () => {
+  const landing = visit('https://loja.example/?utm_source=news&utm_email=ana%40x.com&utm_name=Ana')
+  await add()
+  assert.deepEqual(landing.body(), { utm_source: 'news', utm_email: 'ana@x.com', utm_name: 'Ana', product_option_id: [70], quantity: [1] })
+  assert.deepEqual(JSON.parse(landing.storage.get('yampi_utms')!).utms, { utm_source: 'news' })
+
+  const back = visit('https://loja.example/bolsas', {}, { yampi_utms: JSON.stringify({ at: Date.now() - HOUR, utms: { utm_source: 'news' } }) })
+  await add()
+  assert.equal(back.body().utm_source, 'news')
+
+  for (const old of [{ at: Date.now() - 3 * HOUR, utms: { utm_source: 'news' } }, { utm_source: 'news', utm_email: 'ana@x.com' }]) {
+    const late = visit('https://loja.example/bolsas', {}, { yampi_utms: JSON.stringify(old) })
+    await add()
+    assert.equal(late.body().utm_source, undefined)
+    assert.equal(late.storage.has('yampi_utms'), false)
+  }
+})
+
+test('o embrulho do fetch só mexe nas chamadas ao carrinho, e o endereço inválido segue para o fetch do navegador', async () => {
+  const page = visit('https://loja.example/', { ga4: 'G-1' })
+  const init = { method: 'POST', body: '{"a":1}' }
+  await fetch('https://api.example/x', init)
+  assert.equal(page.sent.at(-1)?.init, init)
+  assert.doesNotThrow(() => fetch('https://exa mple.com'))
+  assert.equal(page.sent.at(-1)?.input, 'https://exa mple.com')
+
+  await fetch(`${CART}/70`, { method: 'PUT', body: '{"product_option_id":70,"quantity":2}' })
+  await add()
+  await new Promise((resolve) => setTimeout(resolve))
+  const added = (globalThis as any).dataLayer.filter((entry: IArguments) => entry[1] === 'add_to_cart')
+  assert.equal(added.length, 1)
+})
+
+test('sem o cookie _fbc, o evento de servidor leva o clique do fbclid do endereço', () => {
+  const page: PixelConfig['page'] = { kind: 'product', item: { product: 7, sku: 70, name: 'Bolsa', price: 10, quantity: 1 } }
+  const meta = { pixels: { facebook: [{ id: 2, pixel_id: '222', facebook_type: 'api_token' }] }, events: 'https://api.example/events', page }
+  assert.match(visit('https://loja.example/bolsa/p?fbclid=ABC', meta).beacons[0].get('fbc') ?? '', /^fb\.1\.\d+\.ABC$/)
+  assert.equal(visit('https://loja.example/bolsa/p?fbclid=ABC', meta, {}, '_fbc=fb.1.5.XYZ').beacons[0].get('fbc'), 'fb.1.5.XYZ')
+})
+
+test('cada evento de servidor leva um event_id próprio', () => {
+  const page: PixelConfig['page'] = { kind: 'product', item: { product: 7, sku: 70, name: 'Bolsa', price: 10, quantity: 1 } }
+  const meta = { pixels: { facebook: [{ id: 2, pixel_id: '222', facebook_type: 'api_token' }] }, events: 'https://api.example/events', page }
+  const [first, second] = [visit('https://loja.example/bolsa/p', meta), visit('https://loja.example/bolsa/p', meta)].map(({ beacons }) => beacons[0].get('event_id'))
+  assert.match(first ?? '', /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+  assert.notEqual(first, second)
+})
 
 test('as UTMs saem da URL, só as conhecidas', () => {
   assert.deepEqual(utmsFrom('?utm_source=news&utm_medium=email&utm_x=1&q=bolsa'), { utm_source: 'news', utm_medium: 'email' })

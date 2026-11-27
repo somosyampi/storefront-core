@@ -13,9 +13,10 @@ export const MAX_ITEMS = 50
 export const MAX_RUNS = 100
 export const MAX_SECTIONS = 50
 export const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, richtext: 20_000, url: 2_000, alt: 300 }
-export const LINK = /^(\/(?![/\\])|https:\/\/)\S*$/
-export const COLOR = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/
-export const SECTION_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
+// Estes vão para o schema, que a API confere com PCRE: lá o $ aceita um \n no fim, e o (?![\s\S]) só casa no fim do texto.
+export const LINK = /^(\/(?![/\\])|https:\/\/)\S*(?![\s\S])/
+export const COLOR = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\s\S])/
+export const SECTION_ID = /^[a-z0-9][a-z0-9-]{0,63}(?![\s\S])/
 const PLAIN = 'texto puro e não vazio: o schema não aceita < nem >'
 const STORE_ONLY = 'o tema não conhece os dados da loja: este campo fica para o lojista'
 
@@ -40,10 +41,11 @@ const KEYS: Record<Setting['type'], string[]> = {
 }
 const STORE_DATA = new Set(['image', 'category', 'product', 'collection', 'products', 'banners', 'reviews'])
 
-const isObject = (value: unknown): value is Record<string, any> => typeof value === 'object' && value !== null && !Array.isArray(value)
+export const isObject = (value: unknown): value is Record<string, any> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isPlain = (value: unknown) => typeof value === 'string' && value.trim() !== '' && !/[<>]/.test(value)
-const isFinite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+export const isFinite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 const isCount = (value: unknown, max: number): value is number => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= max
+export const upTo = (value: unknown, max: number) => (isCount(value, max) ? value : max)
 const isId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0
 const unknownKeys = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).filter((key) => !allowed.includes(key))
 const join = (path: string, key: string) => (path ? `${path}.${key}` : key)
@@ -127,11 +129,11 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
     case 'products':
     case 'banners':
     case 'reviews': {
-      const max = isCount(setting.max, MAX_IDS) ? setting.max : MAX_IDS
+      const max = upTo(setting.max, MAX_IDS)
       return Array.isArray(value) && value.length <= max && value.every(isId) && new Set(value).size === value.length ? null : `esperava até ${max} ids, sem repetir`
     }
     case 'list': {
-      const max = isCount(setting.max, MAX_ITEMS) ? setting.max : MAX_ITEMS
+      const max = upTo(setting.max, MAX_ITEMS)
       if (!Array.isArray(value) || value.length > max || !value.every(isObject)) return `esperava uma lista de até ${max} itens`
       const fields = (Array.isArray(setting.fields) ? setting.fields : []).filter((field) => isObject(field) && typeof field.id === 'string')
       for (const [index, item] of value.entries()) {
@@ -256,7 +258,7 @@ function checkValues(settings: Setting[], values: unknown, report: Report, path:
   if (!isObject(values)) return report(path, 'esperava um objeto de valores')
   for (const [id, value] of Object.entries(values)) {
     const setting = settings.find((candidate) => isObject(candidate) && candidate.id === id)
-    const problem = setting ? invalid(setting, value, mode) : mode === 'theme' ? 'campo que o schema não declara' : null
+    const problem = setting ? invalid(setting, value, mode) : 'campo que o schema não declara'
     if (problem) report(join(path, id), problem)
   }
 }
@@ -394,6 +396,7 @@ export function validateConfig(theme: Theme, config: unknown): Problem[] {
   const problems: Problem[] = []
   const reporter = (file: string): Report => (path, message) => void problems.push({ file, path, message })
   if (!isObject(config)) return [{ file: 'settings.json', path: '', message: 'esperava { "settings": {...}, "pages": {...} }' }]
+  for (const key of unknownKeys(config, ['settings', 'pages', 'groups'])) problems.push({ file: key, path: '', message: 'a configuração da loja não usa esta chave' })
   checkValues(theme.settings, config.settings, reporter('settings.json'), '', 'store')
   if (config.pages !== undefined && !isObject(config.pages)) problems.push({ file: 'pages', path: '', message: 'esperava um objeto com uma entrada por página' })
   for (const [page, value] of Object.entries(isObject(config.pages) ? config.pages : {})) {

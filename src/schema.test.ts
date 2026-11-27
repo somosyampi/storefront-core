@@ -18,7 +18,9 @@ test('o schema aceita e recusa o mesmo que o validador', () => {
   const cases: [string, (config: any) => void, boolean][] = [
     ['a loja de exemplo', () => {}, true],
     ['dado da loja vazio', (c) => (home(c)[0].settings.banners = null), true],
-    ['campo que o tema não declara', (c) => (c.settings.removido = 1), true],
+    ['campo que o tema não declara', (c) => (c.settings.removido = 1), false],
+    ['campo que a seção não declara', (c) => (home(c)[0].settings.antigo = true), false],
+    ['chave que a configuração não usa', (c) => (c.rascunho = {}), false],
     ['cor que não é hexadecimal', (c) => (c.settings.paper = 'red'), false],
     ['texto longo demais', (c) => (c.settings.notice = 'x'.repeat(5_001)), false],
     ['texto com emoji no limite', (c) => (c.settings.notice = 'a'.repeat(4_999) + '😀'), true],
@@ -49,6 +51,19 @@ test('o schema aceita e recusa o mesmo que o validador', () => {
     ['configurações que não são objeto', (c) => (c.settings = null), false],
   ]
   for (const [name, change, valid] of cases) assert.deepEqual(both(change), { schema: valid, validator: valid }, name)
+})
+
+test('nenhum padrão do schema aceita um \\n no fim, nem onde o $ casa antes dele, como no PCRE da API', () => {
+  const patterns = new Set<string>()
+  JSON.stringify(configSchema(eleganzio()), (key, value) => (key === 'pattern' && patterns.add(value), value))
+  const samples = ['#fff', '/sobre', 'https://images.yampi.me/a.jpg', 'hero']
+  for (const pattern of patterns) {
+    // Com a flag m, o $ do JavaScript casa antes de um \n, como o do PCRE no fim do texto.
+    const pcre = new RegExp(pattern, 'm')
+    const valid = samples.filter((sample) => pcre.test(sample))
+    assert.ok(valid.length, pattern)
+    for (const sample of valid) assert.equal(pcre.test(`${sample}\n`), false, `${pattern} aceita ${JSON.stringify(sample)} com \\n`)
+  }
 })
 
 test('o que o schema não cobre fica para a API conferir à parte', () => {
@@ -92,4 +107,21 @@ test('os grupos entram no schema com as mesmas regras do validador', () => {
     { groups: { footer: { sections: [] } } },
   ]
   for (const config of cases) assert.equal(accept(config), validateConfig(theme, config).length === 0, JSON.stringify(config))
+})
+
+test('os matchers de contains ficam abertos e levam o tipo, que a API lê para contar o limite', () => {
+  const theme = eleganzio()
+  theme.sections.notice = { name: 'Aviso', pages: [], groups: ['header'], limit: 1, settings: [{ id: 'text', type: 'text', label: 'Texto' }] }
+  theme.sections.header = { name: 'Cabeçalho', pages: [], groups: ['header'], static: true, settings: [{ id: 'sticky', type: 'boolean', label: 'Fixo' }] }
+  theme.groups = { header: { sections: [{ id: 'topo', type: 'header' }] } }
+  const schema = configSchema(theme)
+  const rules: { contains: { properties: { type?: { const?: unknown } } } }[] = []
+  JSON.stringify(schema, (key, value) => (key === 'allOf' && rules.push(...value), value))
+  assert.ok(rules.length)
+  for (const rule of rules) {
+    assert.equal('additionalProperties' in rule.contains, false)
+    assert.equal(typeof rule.contains.properties.type?.const, 'string')
+  }
+  const sections = [{ id: 'aviso', type: 'notice', settings: { text: 'Oi' } }, { id: 'topo', type: 'header', settings: { sticky: true }, hidden: false }]
+  assert.equal(new Ajv2020({ allowUnionTypes: true }).compile(schema)({ groups: { header: { sections } } }), true)
 })

@@ -76,7 +76,7 @@ test('a configuração vale como estava na chamada, mesmo que mude enquanto a lo
 
 test('valor que o tema não aceita volta ao padrão, e seção que o tema não tem ou que não cabe na página sai', async () => {
   const config = store()
-  config.settings = { paper: 'red', ink: '#000' }
+  config.settings = { paper: 'red', ink: '#000', removido: 1 }
   Object.assign(config.pages.home.sections[1].settings, { title: 42, layout: 'masonry', columns: 9, collection: null })
   config.pages.home.sections.push({ id: 'old', type: 'countdown' }, { id: 'main', type: 'product-main' }, { id: 'more', type: 'perks', hidden: true })
   const page = await assemble(eleganzio(), config, 'home', shop())
@@ -97,6 +97,48 @@ test('na lista, o campo inválido volta ao padrão só no item dele', async () =
     { icon: 'card', text: 'Até 6x sem juros' },
     { icon: null, text: 'Troca grátis' },
   ])
+})
+
+test('o tema que baixa o máximo de uma lista corta o que passa dele', async () => {
+  const theme = eleganzio()
+  Object.assign(theme.sections.hero.settings[0], { max: 1 })
+  Object.assign(theme.sections.perks.settings[0], { max: 1 })
+  const config = store()
+  config.pages.home.sections[2].settings.items.push({ icon: 'truck', text: 'Troca grátis' })
+  const [hero, , perks] = await settingsOf(theme, config, 'home', shop())
+  assert.deepEqual(hero.banners, [banner(10)])
+  assert.deepEqual(perks.items, [{ icon: 'card', text: 'Até 6x sem juros' }])
+})
+
+test('seção com id inválido ou repetido sai da página', async () => {
+  const config = store()
+  config.pages.home.sections.push({ id: 'perks', type: 'perks' }, { id: 'Vantagens', type: 'perks' }, { id: 'hero\n', type: 'hero' })
+  const page = await assemble(eleganzio(), config, 'home', shop())
+  assert.deepEqual(
+    page.sections.map(({ id }) => id),
+    ['hero', 'k3j9x', 'perks', 'story'],
+  )
+})
+
+test('a seção fixa que o tema ganhou entra na página que a loja já gravou, depois do que vem antes dela no modelo', async () => {
+  const theme = eleganzio()
+  theme.sections.reviews = { name: 'Avaliações', pages: ['product'], static: true, settings: [] }
+  theme.templates.product.sections.push({ id: 'reviews', type: 'reviews' })
+  theme.sections.crumbs = { name: 'Trilha', pages: ['listing'], static: true, settings: [] }
+  theme.sections.perks.pages.push('listing')
+  theme.templates.listing.sections.unshift({ id: 'perks', type: 'perks' }, { id: 'crumbs', type: 'crumbs' })
+  const ids = async (page: 'product' | 'listing', sections: any[]) =>
+    (await assemble(theme, { pages: { [page]: { sections } } }, page, shop())).sections.map(({ id }) => id)
+  assert.deepEqual(await ids('product', [{ id: 'main', type: 'product-main' }, { id: 'perks', type: 'perks' }]), ['main', 'perks', 'reviews'])
+  assert.deepEqual(await ids('product', [{ id: 'perks', type: 'perks' }, { id: 'main', type: 'product-main' }]), ['perks', 'main', 'reviews'])
+  assert.deepEqual(await ids('listing', [{ id: 'main', type: 'listing-main' }, { id: 'perks', type: 'perks' }]), ['crumbs', 'main', 'perks'])
+})
+
+test('um tipo de dado que a loja não entrega some da página, sem derrubá-la', async () => {
+  const load: Loader = { ...shop(), banners: async () => Promise.reject(new Error('a API respondeu 500')) }
+  const [hero, shelf] = await settingsOf(eleganzio(), store(), 'home', load)
+  assert.deepEqual(hero.banners, [])
+  assert.equal((shelf.collection as { id: number }).id, 42)
 })
 
 test('sem configuração da página vale o modelo do tema, e a seção fixa não se esconde', async () => {

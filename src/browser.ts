@@ -1,9 +1,13 @@
 import { kondutoTags, pixelCalls, pixelScripts, referrerType, type Call, type Item, type PixelConfig, type PixelEvent, type PixelPage, type Visit } from './pixels.ts'
 
-export const CART_TOKEN = 'yampi_cart_token'
-export const SESSION = 'yampi_session'
-export const UTMS = 'yampi_utms'
-export const UTM_KEYS = ['utm_source', 'utm_campaign', 'utm_term', 'utm_content', 'utm_medium', 'utm_name', 'utm_email']
+const CART_TOKEN = 'yampi_cart_token'
+const SESSION = 'yampi_session'
+const UTMS = 'yampi_utms'
+const UTM_KEYS = ['utm_source', 'utm_campaign', 'utm_term', 'utm_content', 'utm_medium', 'utm_name', 'utm_email']
+// O nome e o e-mail que a campanha põe no endereço são dados pessoais: valem na página que os trouxe e não ficam guardados.
+const PERSONAL = ['utm_name', 'utm_email']
+// As UTMs valem como numa sessão: depois de duas horas sem visita, a compra já não é da campanha.
+const UTMS_MAX_AGE = 2 * 60 * 60 * 1000
 
 /** Só os campos do item do carrinho do checkout que os eventos usam. */
 type CheckoutItem = {
@@ -74,7 +78,7 @@ export function start(config: PixelConfig) {
   const queue: PixelEvent[] = [{ type: 'page', page: config.page }]
   let ready = false
   const emit = (event: PixelEvent) => {
-    if (ready) pixelCalls(config, event, visit).forEach((each) => run(config, each))
+    if (ready) pixelCalls(config, event, visit).forEach(run)
     else queue.push(event)
   }
 
@@ -110,12 +114,17 @@ function session() {
 function storedUtms(): Record<string, string> {
   const fresh = utmsFrom(location.search)
   try {
-    if (Object.keys(fresh).length) localStorage.setItem(UTMS, JSON.stringify(fresh))
-    else return JSON.parse(localStorage.getItem(UTMS) ?? '{}')
+    const now = Date.now()
+    const saved = Object.keys(fresh).length ? null : JSON.parse(localStorage.getItem(UTMS) ?? 'null')
+    const utms: Record<string, string> = saved ? (saved.at > now - UTMS_MAX_AGE ? saved.utms : {}) : fresh
+    const kept = Object.fromEntries(Object.entries(utms).filter(([key]) => !PERSONAL.includes(key)))
+    if (Object.keys(kept).length) localStorage.setItem(UTMS, JSON.stringify({ at: now, utms: kept }))
+    else localStorage.removeItem(UTMS)
+    return utms
   } catch {
     // Com o armazenamento bloqueado, valem só as UTMs desta página.
+    return fresh
   }
-  return fresh
 }
 
 // O carrinho é do tema, mas fala direto com o checkout: observar essas chamadas vale para qualquer carrinho.
@@ -125,7 +134,13 @@ function watchCart(cart: string, { utms, recommendation }: Visit, added: (items:
 
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : null
-    const url = new URL(request ? request.url : String(input), location.href)
+    let url: URL
+    try {
+      url = new URL(request ? request.url : String(input), location.href)
+    } catch {
+      // O endereço inválido segue para o fetch do navegador, que rejeita a promessa em vez de lançar, como quem chamou espera.
+      return original(input, init)
+    }
     const body = init?.body
     if (url.origin !== items.origin || !url.pathname.startsWith(items.pathname) || typeof body !== 'string') return original(input, init)
 
@@ -179,10 +194,10 @@ function konduto(key: string, page: PixelPage, session?: string) {
   )
 }
 
-function run(config: PixelConfig, { to, method, instance, args }: Call) {
+function run({ to, method, instance, args }: Call) {
   try {
     if (to === 'capi') {
-      sendServerEvent(config, ...(args as [number, string, Record<string, unknown>]))
+      sendServerEvent(...(args as [string, number, string, Record<string, unknown>]))
       return
     }
     const target = instance ? host[to].instance(instance) : host[to]
@@ -193,15 +208,20 @@ function run(config: PixelConfig, { to, method, instance, args }: Call) {
 }
 
 // sendBeacon manda o evento sem esperar resposta e sem CORS, mesmo que o visitante já esteja saindo da página.
-function sendServerEvent(config: PixelConfig, pixel: number, event: string, data: Record<string, unknown>) {
-  if (!config.events) return
-  const body = new URLSearchParams({ pixel_id: String(pixel), event, source_url: location.href })
-  const fields: [string, unknown][] = [...Object.entries(data), ['fbp', cookie('_fbp')], ['fbc', cookie('_fbc')]]
+function sendServerEvent(events: string, pixel: number, event: string, data: Record<string, unknown>) {
+  const body = new URLSearchParams({ pixel_id: String(pixel), event, event_id: crypto.randomUUID(), source_url: location.href })
+  const fields: [string, unknown][] = [...Object.entries(data), ['fbp', cookie('_fbp')], ['fbc', cookie('_fbc') ?? clickId()]]
   for (const [key, value] of fields) {
     if (Array.isArray(value)) value.forEach((each) => body.append(`${key}[]`, String(each)))
     else if (value !== undefined && value !== null) body.append(key, String(value))
   }
-  navigator.sendBeacon?.(config.events, body)
+  navigator.sendBeacon?.(events, body)
+}
+
+// Na página de chegada, o fbevents.js ainda não criou o _fbc: o clique sai do fbclid do endereço, no formato que a Meta pede.
+function clickId() {
+  const fbclid = new URLSearchParams(location.search).get('fbclid')
+  return fbclid ? `fb.1.${Date.now()}.${fbclid}` : undefined
 }
 
 function cookie(name: string) {

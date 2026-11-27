@@ -1,8 +1,8 @@
 import type { Banner } from '@yampi/store-components/lib/home'
 import type { CardProduct } from '@yampi/store-components/lib/types'
 import type { CategoryValue, CollectionValue, ReviewValue, SectionModel } from './model.ts'
-import { GROUPS, allows, templateKind, type Config, type GroupKind, type PageKind, type Place, type Setting, type Template, type Theme, type Values } from './theme.ts'
-import { valueProblem } from './validate.ts'
+import { GROUPS, allows, templateKind, type Config, type GroupKind, type PageKind, type Place, type SectionInstance, type Setting, type Template, type Theme, type Values } from './theme.ts'
+import { SECTION_ID, isObject, valueProblem } from './validate.ts'
 
 export type Loader = {
   categories(ids: number[]): Promise<CategoryValue[]>
@@ -20,13 +20,13 @@ const KINDS: Partial<Record<Setting['type'], Kind>> = { category: 'categories', 
 const LISTS = new Set(['richtext', 'products', 'banners', 'reviews', 'list'])
 const COLLECTION_PRODUCTS = 8
 
-const isObject = (value: unknown): value is Record<string, any> => typeof value === 'object' && value !== null && !Array.isArray(value)
-
 function read(settings: Setting[], values: unknown): Values {
   const source = isObject(values) ? values : {}
   return Object.fromEntries(
     settings.map((setting) => {
-      const given = Object.hasOwn(source, setting.id) ? source[setting.id] : undefined
+      const stored = Object.hasOwn(source, setting.id) ? source[setting.id] : undefined
+      // O tema que baixa o máximo de uma lista corta o que passa dele, em vez de trocar a lista inteira pelo padrão.
+      const given = Array.isArray(stored) && 'max' in setting && setting.max !== undefined ? stored.slice(0, setting.max) : stored
       const fallback = (setting as { default?: unknown }).default ?? (LISTS.has(setting.type) ? [] : null)
       // Numa lista só a forma decide: o campo inválido de um item volta ao padrão no read do item, sem levar a lista.
       const checked = setting.type === 'list' ? { ...setting, fields: [] } : setting
@@ -37,18 +37,35 @@ function read(settings: Setting[], values: unknown): Values {
 }
 
 function placed(theme: Theme, own: unknown, template: Template | undefined, place: Place) {
-  const instances = isObject(own) && Array.isArray(own.sections) ? own.sections : (template?.sections ?? [])
+  const fits = (instance: unknown): instance is SectionInstance =>
+    isObject(instance) &&
+    typeof instance.id === 'string' &&
+    SECTION_ID.test(instance.id) &&
+    typeof instance.type === 'string' &&
+    Object.hasOwn(theme.sections, instance.type) &&
+    allows(theme.sections[instance.type], place)
+  const fixed = (instance: SectionInstance) => theme.sections[instance.type].static === true
+  const modeled = (template?.sections ?? []).filter(fits)
+  const instances = isObject(own) && Array.isArray(own.sections) ? own.sections.filter(fits) : [...modeled]
+
+  // A fixa que uma versão nova do tema pôs no modelo entra também na página que a loja já gravou: depois do que vem antes
+  // dela no modelo, sem passar da fixa seguinte. Uma fixa é achada pelo tipo; as outras seções, pelo tipo e pelo id.
+  const at = (section: SectionInstance) => instances.findIndex((other) => other.type === section.type && (fixed(section) || other.id === section.id))
+  modeled.forEach((section, index) => {
+    if (!fixed(section) || at(section) >= 0) return
+    const after = Math.max(-1, ...modeled.slice(0, index).map(at)) + 1
+    const next = modeled.slice(index + 1).filter(fixed).map(at).filter((position) => position >= 0)
+    instances.splice(Math.min(after, ...next), 0, section)
+  })
+
+  const ids = new Set<string>()
   return instances
-    .filter(
-      (instance) =>
-        isObject(instance) &&
-        typeof instance.id === 'string' &&
-        typeof instance.type === 'string' &&
-        Object.hasOwn(theme.sections, instance.type) &&
-        allows(theme.sections[instance.type], place) &&
-        (instance.hidden !== true || theme.sections[instance.type].static === true),
-    )
-    .map(({ id, type, settings }) => ({ id: id as string, type: type as string, schema: theme.sections[type], values: read(theme.sections[type].settings, settings) }))
+    .filter((instance) => {
+      if ((instance.hidden === true && !fixed(instance)) || ids.has(instance.id)) return false
+      ids.add(instance.id)
+      return true
+    })
+    .map(({ id, type, settings }) => ({ id, type, schema: theme.sections[type], values: read(theme.sections[type].settings, settings) }))
 }
 
 export async function assemble(theme: Theme, config: Config, page: PageKind, load: Loader): Promise<Assembled> {
@@ -73,8 +90,15 @@ export async function assemble(theme: Theme, config: Config, page: PageKind, loa
   collect(theme.settings, globals)
   for (const section of [...sections, ...GROUPS.flatMap((group) => groups[group])]) collect(section.schema.settings, section.values)
 
-  const lookup = async <Item extends { id: number }>(kind: Kind, fetch: (ids: number[]) => Promise<Item[]>) =>
-    new Map((wanted[kind].size ? await fetch([...wanted[kind]]) : []).map((item) => [item.id, item]))
+  // ponytail: o tipo de dado cuja leitura falha some da página, calado, como o id que a loja não devolve; para registrar a
+  // falha, um onError no Loader.
+  const lookup = async <Item extends { id: number }>(kind: Kind, fetch: (ids: number[]) => Promise<Item[]>) => {
+    try {
+      return new Map((wanted[kind].size ? await fetch([...wanted[kind]]) : []).map((item) => [item.id, item]))
+    } catch {
+      return new Map<number, Item>()
+    }
+  }
   const [categories, collections, products, banners, reviews] = await Promise.all([
     lookup('categories', (ids) => load.categories(ids)),
     lookup('collections', (ids) => load.collections(ids, size)),

@@ -31,8 +31,6 @@ export type PixelConfig = {
   events?: string
   /** O endereço de itens do carrinho no checkout: um POST que dá certo nele é uma adição. */
   cart: string
-  /** Sem ele, o /cart do checkout manda o AddToCart da Meta, TikTok, Pinterest, Kwai, Taboola e Outbrain. */
-  skipCart: boolean
   page: PixelPage
 }
 
@@ -47,7 +45,7 @@ const BRL = 'BRL'
 const ADS_GROUP = 'googlePixel'
 const STORE_GROUP = 'storeAnalytics'
 const YAMPI_GROUP = 'yampiAnalytics'
-// No Ana, a vitrine nova é a store_v3, como o Rocket é a store_v2.
+// No Ana, a vitrine nova é a store_v3.
 const ANA_APP = 'store_v3'
 const ANA_EVENTS = {
   home: 'view-home',
@@ -105,13 +103,13 @@ export function pixelScripts(config: PixelConfig, now = Date.now()): string[] {
 export function pixelCalls(config: PixelConfig, event: PixelEvent, visit: Visit): Call[] {
   const { pixels } = config
   return [
-    ...facebook(pixels.facebook ?? [], config, event),
+    ...facebook(pixels.facebook ?? [], config.events, event),
     ...google(adsAccounts(pixels.google), config.ga4, config.yampi?.ga4, event),
-    ...tiktok(pixels.tiktok ?? [], config, event),
-    ...pinterest(pixels.pinterest ?? [], config, event),
-    ...kwai(pixels.kwai ?? [], config, event),
-    ...taboola(pixels.taboola ?? [], config, event),
-    ...outbrain(pixels.outbrain ?? [], config, event),
+    ...tiktok(pixels.tiktok ?? [], event),
+    ...pinterest(pixels.pinterest ?? [], event),
+    ...kwai(pixels.kwai ?? [], event),
+    ...taboola(pixels.taboola ?? [], event),
+    ...outbrain(pixels.outbrain ?? [], event),
     ...ana(config, event, visit),
   ]
 }
@@ -140,31 +138,28 @@ export function referrerType(referrer: string, origin: string) {
 
   const { kind } = resolve('GET', url.pathname)
   if (kind === 'home' || kind === 'product' || kind === 'search' || kind === 'promotion') return kind
-  if (kind === 'category' || kind === 'collection') return 'category'
-  return 'external'
+  // O Ana não tem um tipo para as outras páginas da loja: elas contam como vitrine, e não como visita de fora.
+  return 'category'
 }
 
 const adsAccounts = (pixels: Pixel[] = []) => [...new Set(pixels.map(({ pixel_id }) => (pixel_id.startsWith('AW-') ? pixel_id : `AW-${pixel_id}`)))]
 
 const call = (to: string, ...args: unknown[]): Call => ({ to, args })
 
-function facebook(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Call[] {
+function facebook(pixels: Pixel[], events: string | undefined, event: PixelEvent): Call[] {
   if (!pixels.length) return []
 
   // O pixel com token manda os eventos pelo servidor, e o comum pelo navegador: cada um por um caminho só.
   const track = (name: string, data: object) =>
     pixels.flatMap((pixel): Call[] =>
       pixel.facebook_type === 'api_token'
-        ? config.events
-          ? [call('capi', pixel.id, name, data)]
+        ? events
+          ? [call('capi', events, pixel.id, name, data)]
           : []
         : [call('fbq', 'trackSingle', pixel.pixel_id, name, data)],
     )
 
-  if (event.type === 'add_to_cart') {
-    if (!config.skipCart) return []
-    return track('AddToCart', { content_ids: skuIds(event.items), content_type: 'product', value: total(event.items), currency: BRL })
-  }
+  if (event.type === 'add_to_cart') return track('AddToCart', { content_ids: skuIds(event.items), content_type: 'product', value: total(event.items), currency: BRL })
 
   const { page } = event
   const start = [...pixels.map(({ pixel_id }) => call('fbq', 'init', pixel_id)), call('fbq', 'track', 'PageView')]
@@ -233,15 +228,13 @@ function google(accounts: string[], ga4: string | undefined, yampiGa4: string | 
   return start
 }
 
-function tiktok(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Call[] {
+function tiktok(pixels: Pixel[], event: PixelEvent): Call[] {
   if (!pixels.length) return []
 
   const track = (name: string, data: object): Call => ({ to: 'ttq', method: 'track', args: [name, data] })
   const content = (item: Item) => ({ content_id: String(item.product), content_type: 'product', content_name: item.name, price: item.price, quantity: item.quantity })
 
-  if (event.type === 'add_to_cart') {
-    return config.skipCart ? [track('AddToCart', { contents: event.items.map(content), value: total(event.items), currency: BRL })] : []
-  }
+  if (event.type === 'add_to_cart') return [track('AddToCart', { contents: event.items.map(content), value: total(event.items), currency: BRL })]
 
   const { page } = event
   const start = pixels.flatMap(({ pixel_id }): Call[] => [
@@ -254,7 +247,7 @@ function tiktok(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Call[]
   return start
 }
 
-function pinterest(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Call[] {
+function pinterest(pixels: Pixel[], event: PixelEvent): Call[] {
   if (!pixels.length) return []
 
   const line = (item: Item) => ({
@@ -269,7 +262,6 @@ function pinterest(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Cal
   })
 
   if (event.type === 'add_to_cart') {
-    if (!config.skipCart) return []
     const { items } = event
     return [call('pintrk', 'track', 'addtocart', { value: total(items), order_quantity: items.reduce((sum, item) => sum + item.quantity, 0), currency: BRL, line_items: items.map(line) })]
   }
@@ -282,7 +274,7 @@ function pinterest(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Cal
   return [...start, call('pintrk', 'track', 'pagevisit')]
 }
 
-function kwai(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Call[] {
+function kwai(pixels: Pixel[], event: PixelEvent): Call[] {
   if (!pixels.length) return []
 
   const track = (name: string, data?: object) =>
@@ -296,7 +288,7 @@ function kwai(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Call[] {
     price: item.price,
   })
 
-  if (event.type === 'add_to_cart') return config.skipCart ? track('addToCart', { contents: event.items.map((item) => content(item)) }) : []
+  if (event.type === 'add_to_cart') return track('addToCart', { contents: event.items.map((item) => content(item)) })
 
   const { page } = event
   const start = pixels.flatMap(({ pixel_id }): Call[] => [
@@ -309,16 +301,16 @@ function kwai(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Call[] {
   return [...start, ...track('contentView')]
 }
 
-function taboola(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Call[] {
+function taboola(pixels: Pixel[], event: PixelEvent): Call[] {
   const notify = (name: string) => pixels.map(({ pixel_id }): Call => ({ to: '_tfa', method: 'push', args: [{ notify: 'event', name, id: pixel_id }] }))
 
-  if (event.type === 'add_to_cart') return config.skipCart ? notify('add_to_cart') : []
+  if (event.type === 'add_to_cart') return notify('add_to_cart')
   return [...notify('page_view'), ...(event.page.kind === 'product' ? notify('view_content') : [])]
 }
 
-function outbrain(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Call[] {
+function outbrain(pixels: Pixel[], event: PixelEvent): Call[] {
   if (!pixels.length) return []
-  if (event.type === 'add_to_cart') return config.skipCart ? [call('obApi', 'track', 'AddToCart', {})] : []
+  if (event.type === 'add_to_cart') return [call('obApi', 'track', 'AddToCart', {})]
   return [call('obApi', 'track', 'PAGE_VIEW')]
 }
 

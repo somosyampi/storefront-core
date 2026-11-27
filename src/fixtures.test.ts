@@ -96,7 +96,7 @@ export const eleganzio = (): Theme => ({
 })
 
 export const store = (): any => ({
-  settings: { paper: '#14120f', notice: 'Frete grátis <3', removed_in_new_version: 1 },
+  settings: { paper: '#14120f', notice: 'Frete grátis <3' },
   pages: {
     home: {
       sections: [
