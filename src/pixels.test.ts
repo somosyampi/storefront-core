@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Model } from './model.ts'
-import { pixelCalls, pixelPage, pixelScripts, referrerType, type Call, type PixelConfig, type PixelPage } from './pixels.ts'
+import { kondutoTags, pixelCalls, pixelPage, pixelScripts, referrerType, type Call, type PixelConfig, type PixelPage } from './pixels.ts'
 
 const bag = { product: 7, sku: 70, name: 'Bolsa Hobo', price: 199.9, quantity: 1, code: 'HB-1', brand: 'Eleganzio', category: 'Bolsas' }
 const product: PixelPage = { kind: 'product', item: bag }
@@ -70,7 +70,7 @@ test('sem pular o carrinho, só o Google recebe a adição: o /cart do checkout 
   assert.deepEqual([...new Set(kept.map((call) => call.to))], ['gtag'])
   assert.deepEqual(
     kept.map((call) => (call.args[2] as { send_to: string; value: number }).send_to),
-    ['googlePixel', 'storeAnalytics'],
+    ['googlePixel', ['storeAnalytics']],
   )
   assert.equal((kept[1].args[2] as { value: number }).value, 399.8)
 
@@ -84,6 +84,26 @@ test('o Google Ads ganha o prefixo AW- e o GA4 da loja fica no grupo dela', () =
     { to: 'gtag', args: ['config', 'AW-999', { groups: 'googlePixel' }] },
     { to: 'gtag', args: ['config', 'G-1', { groups: 'storeAnalytics' }] },
   ])
+})
+
+test('o GA4 da Yampi recebe os eventos de e-commerce junto com o do lojista, e o GTM dela entra em toda loja', () => {
+  const yampi = { gtm: 'GTM-Y', ga4: 'G-Y' }
+  const calls = pixelCalls(config({ ga4: 'G-1', yampi }), { type: 'page', page: product }, visit)
+  assert.deepEqual(calls.slice(0, 2), [
+    { to: 'gtag', args: ['config', 'G-1', { groups: 'storeAnalytics' }] },
+    { to: 'gtag', args: ['config', 'G-Y', { groups: 'yampiAnalytics' }] },
+  ])
+  assert.deepEqual((calls[2].args[2] as { send_to: string[] }).send_to, ['storeAnalytics', 'yampiAnalytics'])
+  assert.deepEqual(pixelScripts(config({ yampi })), ['https://www.googletagmanager.com/gtag/js?id=G-Y', 'https://www.googletagmanager.com/gtm.js?id=GTM-Y'])
+})
+
+test('o Konduto lê o tipo da página e, no produto, o SKU e o nome', () => {
+  assert.deepEqual(kondutoTags(product), [
+    ['kdt:page', 'product'],
+    ['kdt:product', 'sku=HB-1, name=Bolsa Hobo'],
+  ])
+  assert.deepEqual(kondutoTags({ kind: 'collection', name: 'Verão', items: [] }), [['kdt:page', 'category']])
+  assert.deepEqual(kondutoTags({ kind: 'search', term: 'bolsa', items: [] }), [['kdt:page', 'search']])
 })
 
 test('o Ana recebe a página com a sessão, a origem, as UTMs e os SKUs; a busca não vai', () => {

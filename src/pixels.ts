@@ -23,6 +23,10 @@ export type PixelConfig = {
   gtm?: string
   /** O endereço do script do Ana, que vem do ambiente da plataforma. */
   ana?: string
+  /** O GTM e o GA4 da própria Yampi, em toda loja; os ids vêm do ambiente da plataforma. */
+  yampi?: { gtm?: string; ga4?: string }
+  /** A chave pública do Konduto, o antifraude do Yampi Pay. */
+  konduto?: string
   /** A rota pública da API que leva à Meta os eventos dos pixels com token (API de Conversões). */
   events?: string
   /** O endereço de itens do carrinho no checkout: um POST que dá certo nele é uma adição. */
@@ -42,6 +46,7 @@ export type Call = { to: string; method?: string; instance?: string; args: unkno
 const BRL = 'BRL'
 const ADS_GROUP = 'googlePixel'
 const STORE_GROUP = 'storeAnalytics'
+const YAMPI_GROUP = 'yampiAnalytics'
 // No Ana, a vitrine nova é a store_v3, como o Rocket é a store_v2.
 const ANA_APP = 'store_v3'
 const ANA_EVENTS = {
@@ -80,14 +85,15 @@ const skuIds = (items: Item[]) => items.map((item) => String(item.sku))
 const isList = (page: PixelPage): page is Extract<PixelPage, { name: string }> => page.kind === 'category' || page.kind === 'collection' || page.kind === 'promotion'
 
 export function pixelScripts(config: PixelConfig, now = Date.now()): string[] {
-  const { pixels, ga4, gtm, ana } = config
-  const google = ga4 || adsAccounts(pixels.google)[0]
+  const { pixels, ga4, gtm, ana, yampi = {} } = config
+  const google = ga4 || adsAccounts(pixels.google)[0] || yampi.ga4
   const [taboola] = pixels.taboola ?? []
 
   return [
     pixels.facebook?.length && 'https://connect.facebook.net/en_US/fbevents.js',
     google && `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(google)}`,
     gtm && `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(gtm)}`,
+    yampi.gtm && `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(yampi.gtm)}`,
     pixels.pinterest?.length && 'https://s.pinimg.com/ct/core.js',
     taboola && `https://cdn.taboola.com/libtrc/unip/${encodeURIComponent(taboola.pixel_id)}/tfa.js`,
     pixels.outbrain?.length && 'https://amplify.outbrain.com/cp/obtp.js',
@@ -100,13 +106,23 @@ export function pixelCalls(config: PixelConfig, event: PixelEvent, visit: Visit)
   const { pixels } = config
   return [
     ...facebook(pixels.facebook ?? [], config, event),
-    ...google(adsAccounts(pixels.google), config.ga4, event),
+    ...google(adsAccounts(pixels.google), config.ga4, config.yampi?.ga4, event),
     ...tiktok(pixels.tiktok ?? [], config, event),
     ...pinterest(pixels.pinterest ?? [], config, event),
     ...kwai(pixels.kwai ?? [], config, event),
     ...taboola(pixels.taboola ?? [], config, event),
     ...outbrain(pixels.outbrain ?? [], config, event),
     ...ana(config, event, visit),
+  ]
+}
+
+/** As meta tags que o Konduto lê ao carregar para saber que página é. */
+export function kondutoTags(page: PixelPage): [string, string][] {
+  const kind = page.kind === 'collection' || page.kind === 'promotion' ? 'category' : page.kind
+  if (page.kind !== 'product') return [['kdt:page', kind]]
+  return [
+    ['kdt:page', kind],
+    ['kdt:product', `sku=${page.item.code ?? page.item.sku}, name=${page.item.name}`],
   ]
 }
 
@@ -158,11 +174,13 @@ function facebook(pixels: Pixel[], config: PixelConfig, event: PixelEvent): Call
   return start
 }
 
-function google(accounts: string[], ga4: string | undefined, event: PixelEvent): Call[] {
-  if (!accounts.length && !ga4) return []
+function google(accounts: string[], ga4: string | undefined, yampiGa4: string | undefined, event: PixelEvent): Call[] {
+  // Os eventos de e-commerce vão ao GA4 do lojista e ao da Yampi, cada um no seu grupo.
+  const analytics = [...(ga4 ? [STORE_GROUP] : []), ...(yampiGa4 ? [YAMPI_GROUP] : [])]
+  if (!accounts.length && !analytics.length) return []
 
   const ads = (name: string, data: object) => (accounts.length ? [call('gtag', 'event', name, { send_to: ADS_GROUP, ...data })] : [])
-  const store = (name: string, data: object) => (ga4 ? [call('gtag', 'event', name, { send_to: STORE_GROUP, ...data })] : [])
+  const store = (name: string, data: object) => (analytics.length ? [call('gtag', 'event', name, { send_to: analytics, ...data })] : [])
   const adsItem = (item: Item) => ({ id: String(item.sku), name: item.name, category: item.category, quantity: item.quantity, google_business_vertical: 'retail' })
   const storeItem = (item: Item) => ({
     item_id: String(item.sku),
@@ -184,7 +202,11 @@ function google(accounts: string[], ga4: string | undefined, event: PixelEvent):
   }
 
   const { page } = event
-  const start = [...accounts.map((id) => call('gtag', 'config', id, { groups: ADS_GROUP })), ...(ga4 ? [call('gtag', 'config', ga4, { groups: STORE_GROUP })] : [])]
+  const start = [
+    ...accounts.map((id) => call('gtag', 'config', id, { groups: ADS_GROUP })),
+    ...(ga4 ? [call('gtag', 'config', ga4, { groups: STORE_GROUP })] : []),
+    ...(yampiGa4 ? [call('gtag', 'config', yampiGa4, { groups: YAMPI_GROUP })] : []),
+  ]
 
   if (page.kind === 'product') {
     const { item } = page

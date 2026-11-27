@@ -1,17 +1,23 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addedItems, utmsFrom, withUtms } from './browser.ts'
+import { addedItems, utmsFrom, withFields } from './browser.ts'
 
 test('as UTMs saem da URL, só as conhecidas', () => {
   assert.deepEqual(utmsFrom('?utm_source=news&utm_medium=email&utm_x=1&q=bolsa'), { utm_source: 'news', utm_medium: 'email' })
   assert.deepEqual(utmsFrom('?q=bolsa'), {})
 })
 
-test('as UTMs entram no corpo da chamada ao carrinho sem trocar o que ele já mandou', () => {
-  const utms = { utm_source: 'news', utm_campaign: 'verao' }
-  assert.deepEqual(JSON.parse(withUtms('{"quantity":[1],"utm_source":"ads"}', utms)), { utm_source: 'ads', utm_campaign: 'verao', quantity: [1] })
-  assert.equal(withUtms('quantity=1', utms), 'quantity=1')
-  assert.equal(withUtms('{"quantity":[1]}', {}), '{"quantity":[1]}')
+test('os campos da plataforma entram no corpo da chamada ao carrinho sem trocar o que ele já mandou', () => {
+  const fields = { utm_source: 'news', utm_campaign: 'verao', has_recomm: true, item_metadata: [{ recomm_id: 42 }] }
+  assert.deepEqual(JSON.parse(withFields('{"quantity":[1],"utm_source":"ads"}', fields)), {
+    utm_source: 'ads',
+    utm_campaign: 'verao',
+    has_recomm: true,
+    item_metadata: [{ recomm_id: 42 }],
+    quantity: [1],
+  })
+  assert.equal(withFields('quantity=1', fields), 'quantity=1')
+  assert.equal(withFields('{"quantity":[1]}', {}), '{"quantity":[1]}')
 })
 
 test('a adição junta o pedido ao que o checkout respondeu de cada SKU', () => {
