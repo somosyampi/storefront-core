@@ -1,7 +1,7 @@
 import type { Banner } from '@yampi/store-components/lib/home'
 import type { CardProduct } from '@yampi/store-components/lib/types'
 import type { CategoryValue, CollectionValue, ReviewValue, SectionModel } from './model.ts'
-import { templateKind, type Config, type PageKind, type Setting, type Template, type Theme, type Values } from './theme.ts'
+import { GROUPS, allows, templateKind, type Config, type GroupKind, type PageKind, type Place, type Setting, type Template, type Theme, type Values } from './theme.ts'
 import { valueProblem } from './validate.ts'
 
 export type Loader = {
@@ -12,7 +12,7 @@ export type Loader = {
   reviews(ids: number[]): Promise<ReviewValue[]>
 }
 
-export type Assembled = { settings: Values; sections: SectionModel[]; css: string }
+export type Assembled = { settings: Values; sections: SectionModel[]; groups: Record<GroupKind, SectionModel[]>; css: string }
 
 type Kind = keyof Loader
 
@@ -34,21 +34,27 @@ function read(settings: Setting[], values: unknown): Values {
   )
 }
 
+function placed(theme: Theme, own: unknown, template: Template | undefined, place: Place) {
+  const instances = isObject(own) && Array.isArray(own.sections) ? own.sections : (template?.sections ?? [])
+  return instances
+    .filter(
+      (instance) =>
+        isObject(instance) &&
+        typeof instance.id === 'string' &&
+        typeof instance.type === 'string' &&
+        Object.hasOwn(theme.sections, instance.type) &&
+        allows(theme.sections[instance.type], place) &&
+        (instance.hidden !== true || theme.sections[instance.type].static === true),
+    )
+    .map(({ id, type, settings }) => ({ id: id as string, type: type as string, schema: theme.sections[type], values: read(theme.sections[type].settings, settings) }))
+}
+
 export async function assemble(theme: Theme, config: Config, page: PageKind, load: Loader): Promise<Assembled> {
   config = structuredClone(config)
   const kind = templateKind(theme, page)
-  const own = config.pages?.[kind]
-  const instances = (isObject(own) && Array.isArray(own.sections) ? own.sections : (theme.templates[kind] as Template).sections).filter(
-    (instance) =>
-      isObject(instance) &&
-      typeof instance.id === 'string' &&
-      typeof instance.type === 'string' &&
-      Object.hasOwn(theme.sections, instance.type) &&
-      theme.sections[instance.type].pages.includes(kind) &&
-      (instance.hidden !== true || theme.sections[instance.type].static === true),
-  )
   const globals = read(theme.settings, config.settings)
-  const sections = instances.map(({ id, type, settings }) => ({ id, type, schema: theme.sections[type], values: read(theme.sections[type].settings, settings) }))
+  const sections = placed(theme, config.pages?.[kind], theme.templates[kind], kind)
+  const groups = Object.fromEntries(GROUPS.map((group) => [group, placed(theme, config.groups?.[group], theme.groups?.[group], group)])) as Record<GroupKind, typeof sections>
 
   const wanted: Record<Kind, Set<number>> = { categories: new Set(), collections: new Set(), products: new Set(), banners: new Set(), reviews: new Set() }
   let size = 0
@@ -63,7 +69,7 @@ export async function assemble(theme: Theme, config: Config, page: PageKind, loa
     }
   }
   collect(theme.settings, globals)
-  for (const section of sections) collect(section.schema.settings, section.values)
+  for (const section of [...sections, ...GROUPS.flatMap((group) => groups[group])]) collect(section.schema.settings, section.values)
 
   const lookup = async <Item extends { id: number }>(kind: Kind, fetch: (ids: number[]) => Promise<Item[]>) =>
     new Map((wanted[kind].size ? await fetch([...wanted[kind]]) : []).map((item) => [item.id, item]))
@@ -104,9 +110,11 @@ export async function assemble(theme: Theme, config: Config, page: PageKind, loa
 
   const settings = resolve(theme.settings, globals)
   const tokens = theme.settings.flatMap((setting) => ('css' in setting && setting.css && settings[setting.id] !== null ? [`${setting.css}:${settings[setting.id]}`] : []))
+  const model = ({ id, type, schema, values }: (typeof sections)[number]) => ({ id, type, settings: resolve(schema.settings, values) })
   return {
     settings,
-    sections: sections.map(({ id, type, schema, values }) => ({ id, type, settings: resolve(schema.settings, values) })),
+    sections: sections.map(model),
+    groups: Object.fromEntries(GROUPS.map((group) => [group, groups[group].map(model)])) as Record<GroupKind, SectionModel[]>,
     css: tokens.length ? `:root{${tokens.join(';')}}` : '',
   }
 }

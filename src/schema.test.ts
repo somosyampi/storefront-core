@@ -77,3 +77,19 @@ test('a busca só entra no schema quando o tema tem modelo para ela', () => {
   theme.sections['listing-main'].pages = ['listing', 'search']
   assert.equal(pages().includes('search'), true)
 })
+
+test('os grupos entram no schema com as mesmas regras do validador', () => {
+  const theme = eleganzio()
+  theme.sections.notice = { name: 'Aviso', pages: [], groups: ['header'], limit: 1, settings: [{ id: 'text', type: 'text', label: 'Texto' }] }
+  theme.sections.header = { name: 'Cabeçalho', pages: [], groups: ['header'], static: true, settings: [] }
+  theme.groups = { header: { sections: [{ id: 'topo', type: 'header' }] } }
+  const accept = new Ajv2020({ allowUnionTypes: true }).compile(configSchema(theme))
+  const cases = [
+    { groups: { header: { sections: [{ id: 'aviso', type: 'notice', settings: { text: 'Oi' } }, { id: 'topo', type: 'header' }] } } },
+    { groups: { header: { sections: [{ id: 'aviso', type: 'notice' }, { id: 'aviso-2', type: 'notice' }, { id: 'topo', type: 'header' }] } } },
+    { groups: { header: { sections: [{ id: 'aviso', type: 'notice' }] } } },
+    { groups: { header: { sections: [{ id: 'topo', type: 'header' }, { id: 'hero', type: 'hero' }] } } },
+    { groups: { footer: { sections: [] } } },
+  ]
+  for (const config of cases) assert.equal(accept(config), validateConfig(theme, config).length === 0, JSON.stringify(config))
+})
