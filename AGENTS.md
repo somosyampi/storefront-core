@@ -13,8 +13,7 @@ arquivo, como trabalhar nele.
   de cada caminho, as mesmas para quem lê e para quem grava.
 - `src/theme.ts`: o contrato do tema: manifesto, campos, seções, modelos de página, presets e a
   configuração de cada loja.
-- `src/validate.ts`: as regras desse contrato, as mesmas no CLI, na CI do tema, no orquestrador e
-  no editor.
+- `src/validate.ts`: as regras desse contrato, as mesmas no CLI, na CI do tema e no orquestrador.
 - `src/assemble.ts`: a montagem das seções de uma página: os valores da loja sobre os padrões do
   tema, e os dados da loja lidos de uma vez por tipo.
 - `src/schema.ts`: o JSON Schema da configuração de uma loja, gerado do tema, para a API conferir
