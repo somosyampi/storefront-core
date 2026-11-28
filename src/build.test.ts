@@ -24,8 +24,9 @@ function theme(name: string, change: (files: Record<string, string>) => void = (
     ...json(Object.entries(presets ?? {}), (preset) => `config/presets/${preset}.json`),
     ['src/buy.tsx', "'use client'\nexport const Buy = ({ label }: { label: string }) => `<button>${label}</button>`\nexport const BagProvider = () => 'sacola'\nexport const useBag = () => 0\n"],
     ['src/island.tsx', 'export const island = (name: string, Component: (props: any) => string) => (props: any) => `<yampi-island data-c="${name}">${Component(props)}</yampi-island>`\nexport const provider = (Component: () => string) => () => `<raiz>${Component()}</raiz>`\n'],
+    ['src/menu.tsx', "'use client'\nexport const Menu = () => '<nav></nav>'\n"],
     ['src/client.tsx', "import { Buy } from './buy'\nconsole.log(Buy)\n"],
-    ['src/index.tsx', "import { MODEL_VERSION } from '@yampi/storefront-core/model'\nimport { BagProvider, Buy, useBag } from './buy'\ndeclare const __CLIENT_SCRIPT__: string\nexport default { fetch: () => new Response([Buy({ label: 'Comprar' }), BagProvider(), useBag(), MODEL_VERSION, __CLIENT_SCRIPT__].join('|')) }\n"],
+    ['src/index.tsx', "import { MODEL_VERSION } from '@yampi/storefront-core/model'\nimport { BagProvider, Buy, useBag } from './buy'\nimport { Menu } from './menu'\ndeclare const __CLIENT_SCRIPT__: string\nexport default { fetch: () => new Response([Buy({ label: 'Comprar' }), BagProvider(), useBag(), Menu(), MODEL_VERSION, __CLIENT_SCRIPT__].join('|')) }\n"],
     ['public/logo.svg', '<svg/>'],
   ])
   change(files)
@@ -44,16 +45,18 @@ test('o build gera o Worker, os assets, o contrato, o schema e o manifesto do te
   const core = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
   assert.deepEqual(manifest, { theme: 'eleganzio', version: '1.0.0', core, compatibility_date: '2026-09-01' })
   assert.deepEqual(JSON.parse(read('manifest.json')), manifest)
-  const contract = JSON.parse(read('contract.json'))
-  assert.deepEqual(contract, { ...eleganzio(), groups: {} })
-  assert.equal(read('schema.json'), `${JSON.stringify(configSchema(contract), null, 2)}\n`)
+  const { manifest: own, settings, sections, templates, presets } = eleganzio()
+  const sorted = (record: Record<string, unknown>) => Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : 1)))
+  assert.equal(read('contract.json'), JSON.stringify({ manifest: own, settings, sections: sorted(sections), templates: sorted(templates), groups: {}, presets: sorted(presets ?? {}) }))
+  assert.equal(read('schema.json'), `${JSON.stringify(configSchema(JSON.parse(read('contract.json'))), null, 2)}\n`)
   assert.equal(read('assets/logo.svg'), '<svg/>')
 
   const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
-  const [buy, bag, hook, model, script] = (await (await worker.fetch()).text()).split('|')
+  const [buy, bag, hook, menu, model, script] = (await (await worker.fetch()).text()).split('|')
   assert.equal(buy, '<yampi-island data-c="Buy"><button>Comprar</button></yampi-island>')
   assert.equal(bag, '<raiz>sacola</raiz>')
   assert.equal(hook, '0')
+  assert.equal(menu, '<nav></nav>')
   assert.equal(model, String(MODEL_VERSION))
   assert.match(script, /^\/_yampi\/tema\/js\/client\.\w+\.js$/)
   assert.ok(existsSync(join(out, 'assets', script.slice('/_yampi/tema/'.length))))

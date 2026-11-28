@@ -5,7 +5,7 @@ import { registerHooks } from 'node:module'
 import { fileURLToPath } from 'node:url'
 
 const src = new URL('../src/', import.meta.url).href
-// O Node não tira os tipos de um .ts dentro de node_modules, onde o núcleo fica instalado: quem tira é o esbuild.
+// O Node não tira os tipos dentro de node_modules: sem este hook, o binário instalado não roda.
 registerHooks({
   load: (url, context, nextLoad) =>
     url.startsWith(src) && url.endsWith('.ts')

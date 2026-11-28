@@ -9,7 +9,7 @@ import { validateTheme } from './validate.ts'
 export type BuildManifest = { theme: string; version: string; core: string; compatibility_date: string }
 
 const CORE = fileURLToPath(new URL('..', import.meta.url))
-// A busca dos pacotes começa na pasta de cima do núcleo, para não achar as cópias que o npm aninha dentro dele.
+// Da pasta de cima do núcleo, para não achar as cópias que o npm aninha dentro dele.
 const ENVIRONMENT = dirname(CORE)
 const PACKAGES = ['react', 'react-dom', '@yampi/store-components', '@yampi/storefront-core']
 const CORE_VERSION: string = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8')).version
@@ -36,7 +36,6 @@ function readTheme(root: string) {
       throw new Error(`${path}: ${(error as Error).message}`)
     }
   }
-  // Em ordem, porque a do sistema de arquivos muda de uma máquina para outra, e o contrato e o schema saem iguais.
   const each = (dir: string, file = '') =>
     existsSync(join(root, dir))
       ? Object.fromEntries(
@@ -129,7 +128,6 @@ export async function buildTheme(options: { root: string; out: string }): Promis
   const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root)] })
   const script = resolve(root, Object.keys(client.metafile.outputs).find((file) => file.endsWith('.js'))!)
 
-  // Só os 'use client' que o src/client.tsx importa: uma ilha que ele não conhece quebraria a página no navegador.
   const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
   const scan = imported.length ? await build({ entryPoints: imported, write: false, metafile: true, outdir: out, absWorkingDir: root, logLevel: 'silent' }) : undefined
   const files = new Map(Object.values(scan?.metafile.outputs ?? {}).map((output) => [resolve(root, output.entryPoint!), output.exports]))
