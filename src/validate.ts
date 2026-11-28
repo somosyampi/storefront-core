@@ -14,7 +14,7 @@ export const MAX_RUNS = 100
 export const MAX_SECTIONS = 50
 export const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, richtext: 20_000, url: 2_000, alt: 300 }
 // Estes vão para o schema, que a API confere com PCRE: lá o $ aceita um \n no fim, e o (?![\s\S]) só casa no fim do texto.
-export const LINK = /^(\/(?![/\\])|https:\/\/)\S*(?![\s\S])/
+export const LINK = /^(\/(?![/\\])|https:\/\/[^\s/\\?#@:])\S*(?![\s\S])/
 export const COLOR = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\s\S])/
 export const SECTION_ID = /^[a-z0-9][a-z0-9-]{0,63}(?![\s\S])/
 const PLAIN = 'texto puro e não vazio: o schema não aceita < nem >'
