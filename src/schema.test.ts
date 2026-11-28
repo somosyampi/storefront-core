@@ -39,6 +39,8 @@ test('o schema aceita e recusa o mesmo que o validador', () => {
     ['imagem de outro host', (c) => (home(c)[3].settings.image.url = 'https://outro.com/couro.jpg'), false],
     ['imagem com o host em maiúsculas', (c) => (home(c)[3].settings.image.url = 'https://IMAGES.yampi.me/couro.jpg'), false],
     ['imagem com ..', (c) => (home(c)[3].settings.image.url = 'https://images.yampi.me/a/../couro.jpg'), false],
+    ['imagem com .. só na query', (c) => (home(c)[3].settings.image.url = 'https://images.yampi.me/couro.jpg?ref=/a/../b'), true],
+    ['imagem com .. no fim do caminho, antes da query', (c) => (home(c)[3].settings.image.url = 'https://images.yampi.me/a/..?w=800'), false],
     ['texto rico em HTML', (c) => (home(c)[3].settings.text = '<p>Couro</p>'), false],
     ['texto rico com link javascript:', (c) => (home(c)[3].settings.text = paragraph({ text: 'Couro', link: 'javascript:alert(1)' })), false],
     ['texto rico com link sem host', (c) => (home(c)[3].settings.text = paragraph({ text: 'Couro', link: 'https://' })), false],
