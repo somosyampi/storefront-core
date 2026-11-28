@@ -106,7 +106,7 @@ test('o Konduto lê o tipo da página e, no produto, o SKU e o nome', () => {
 test('o Ana recebe a página com a sessão, a origem, as UTMs e os SKUs; a busca não vai', () => {
   const calls = pixelCalls(config({ ana: 'https://cdn.example/ana' }), { type: 'page', page: product }, { ...visit, recommendation: '42' })
   assert.deepEqual(calls, [
-    { to: 'ana', args: ['init', 'store_v3'] },
+    { to: 'ana', args: ['init', 'rocket'] },
     {
       to: 'ana',
       args: [
@@ -114,7 +114,7 @@ test('o Ana recebe a página com a sessão, a origem, as UTMs e os SKUs; a busca
         'view-product',
         {
           store_id: 3,
-          store_profile: 'store_v3',
+          store_profile: 'store_v2',
           session_id: 'abc',
           store_alias: 'loja',
           referrer_type: 'direct',
