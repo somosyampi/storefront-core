@@ -45,8 +45,9 @@ const BRL = 'BRL'
 const ADS_GROUP = 'googlePixel'
 const STORE_GROUP = 'storeAnalytics'
 const YAMPI_GROUP = 'yampiAnalytics'
-// No Ana, a vitrine nova é a store_v3.
-const ANA_APP = 'store_v3'
+// Para o Ana, a vitrine nova é uma loja como as do Rocket: mesmo app e mesmo perfil.
+const ANA_APP = 'rocket'
+const ANA_PROFILE = 'store_v2'
 const ANA_EVENTS = {
   home: 'view-home',
   product: 'view-product',
@@ -321,7 +322,7 @@ function ana(config: PixelConfig, event: PixelEvent, visit: Visit): Call[] {
   if (page.kind === 'search') return []
   const params = {
     store_id: config.store.id,
-    store_profile: ANA_APP,
+    store_profile: ANA_PROFILE,
     session_id: visit.session,
     store_alias: config.store.alias,
     referrer_type: visit.referrer,
