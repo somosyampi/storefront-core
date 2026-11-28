@@ -5,7 +5,7 @@ type Schema = Record<string, unknown>
 
 const ID = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER }
 const HOSTS = IMAGE_HOSTS.map((host) => host.replaceAll('.', '\\.')).join('|')
-const IMAGE = String.raw`^https://(?:${HOSTS})(?!.*/(?:\.|%2[eE]){1,2}(?:[/?]|(?![\s\S])))/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*(?:\?[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*)?(?![\s\S])`
+const IMAGE = String.raw`^https://(?:${HOSTS})(?![^?]*/(?:\.|%2[eE]){1,2}(?:[/?]|(?![\s\S])))/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*(?:\?[A-Za-z0-9._~!$&()*+,;=:@%/?-]*)?(?![\s\S])`
 
 const DEFS = {
   run: {

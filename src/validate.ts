@@ -89,7 +89,7 @@ function isImage(value: unknown, mode: Mode) {
   try {
     // O valor é gravado como veio: só passa o endereço que o parser não precisou reescrever.
     const url = new URL(value.url)
-    return url.href === value.url && url.protocol === 'https:' && IMAGE_HOSTS.includes(url.hostname)
+    return url.href === value.url && !value.url.includes('#') && url.protocol === 'https:' && IMAGE_HOSTS.includes(url.hostname)
   } catch {
     return false
   }
