@@ -11,7 +11,11 @@
   "exports": {
     "./*": "./src/*.ts"
   },
+  "bin": {
+    "storefront-core-build": "bin/storefront-core-build.js"
+  },
   "files": [
+    "bin",
     "src",
     "!src/*.test.ts"
   ],
@@ -20,7 +24,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@yampi/store-components": "github:somosyampi/store-components#v0.3.0"
+    "@yampi/store-components": "github:somosyampi/store-components#v0.3.0",
+    "esbuild": "0.28.2"
   },
   "devDependencies": {
     "@types/node": "^22",

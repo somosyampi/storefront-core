@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { after, test } from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { buildTheme } from './build.ts'
+import { eleganzio } from './fixtures.test.ts'
+import { MODEL_VERSION } from './model.ts'
+import { configSchema } from './schema.ts'
+
+const temp = mkdtempSync(join(tmpdir(), 'tema-'))
+after(() => rmSync(temp, { recursive: true, force: true }))
+
+const json = (entries: [string, unknown][], path: (name: string) => string) => entries.map(([name, value]): [string, string] => [path(name), JSON.stringify(value)])
+
+function theme(name: string, change: (files: Record<string, string>) => void = () => {}) {
+  const { manifest, settings, sections, templates, presets } = eleganzio()
+  const files: Record<string, string> = Object.fromEntries([
+    ['theme.json', JSON.stringify(manifest)],
+    ['config/settings_schema.json', JSON.stringify(settings)],
+    ...json(Object.entries(sections), (type) => `sections/${type}/schema.json`),
+    ...json(Object.entries(templates), (page) => `templates/${page}.json`),
+    ...json(Object.entries(presets ?? {}), (preset) => `config/presets/${preset}.json`),
+    ['src/buy.tsx', "'use client'\nexport const Buy = ({ label }: { label: string }) => `<button>${label}</button>`\nexport const BagProvider = () => 'sacola'\nexport const useBag = () => 0\n"],
+    ['src/island.tsx', 'export const island = (name: string, Component: (props: any) => string) => (props: any) => `<yampi-island data-c="${name}">${Component(props)}</yampi-island>`\nexport const provider = (Component: () => string) => () => `<raiz>${Component()}</raiz>`\n'],
+    ['src/client.tsx', "import { Buy } from './buy'\nconsole.log(Buy)\n"],
+    ['src/index.tsx', "import { MODEL_VERSION } from '@yampi/storefront-core/model'\nimport { BagProvider, Buy, useBag } from './buy'\ndeclare const __CLIENT_SCRIPT__: string\nexport default { fetch: () => new Response([Buy({ label: 'Comprar' }), BagProvider(), useBag(), MODEL_VERSION, __CLIENT_SCRIPT__].join('|')) }\n"],
+    ['public/logo.svg', '<svg/>'],
+  ])
+  change(files)
+  const root = join(temp, name)
+  for (const [path, content] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), content)
+  }
+  return root
+}
+
+test('o build gera o Worker, os assets, o contrato, o schema e o manifesto do tema', async () => {
+  const out = join(temp, 'saida')
+  const manifest = await buildTheme({ root: theme('loja'), out })
+  const read = (path: string) => readFileSync(join(out, path), 'utf8')
+  const core = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+  assert.deepEqual(manifest, { theme: 'eleganzio', version: '1.0.0', core, compatibility_date: '2026-09-01' })
+  assert.deepEqual(JSON.parse(read('manifest.json')), manifest)
+  const contract = JSON.parse(read('contract.json'))
+  assert.deepEqual(contract, { ...eleganzio(), groups: {} })
+  assert.equal(read('schema.json'), `${JSON.stringify(configSchema(contract), null, 2)}\n`)
+  assert.equal(read('assets/logo.svg'), '<svg/>')
+
+  const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
+  const [buy, bag, hook, model, script] = (await (await worker.fetch()).text()).split('|')
+  assert.equal(buy, '<yampi-island data-c="Buy"><button>Comprar</button></yampi-island>')
+  assert.equal(bag, '<raiz>sacola</raiz>')
+  assert.equal(hook, '0')
+  assert.equal(model, String(MODEL_VERSION))
+  assert.match(script, /^\/_yampi\/tema\/js\/client\.\w+\.js$/)
+  assert.ok(existsSync(join(out, 'assets', script.slice('/_yampi/tema/'.length))))
+})
+
+test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema', async () => {
+  writeFileSync(join(temp, 'fora.ts'), 'export {}\n')
+  const cases: [string, string, RegExp][] = [
+    ['pacote', "import 'lodash'", /o tema importa lodash, que não está no ambiente do build/],
+    ['fora', "import '../../fora.ts'", /\.\.\/\.\.\/fora\.ts fica fora da pasta do tema/],
+    ['node', "import 'node:fs'", /o tema importa node:fs/],
+  ]
+  for (const [name, line, error] of cases) {
+    const root = theme(name, (files) => (files['src/index.tsx'] = `${line}\n${files['src/index.tsx']}`))
+    await assert.rejects(buildTheme({ root, out: join(temp, `saida-${name}`) }), error, name)
+  }
+})
+
+test('o build para quando o tema não passa no validador e não apaga uma pasta que não é a saída de um build', async () => {
+  const root = theme('invalido', (files) => delete files['templates/home.json'])
+  await assert.rejects(buildTheme({ root, out: join(temp, 'saida-invalido') }), /templates\/home\.json : falta o modelo desta página/)
+  const valid = theme('valido')
+  await assert.rejects(buildTheme({ root: valid, out: valid }), /não é a saída de um build/)
+  assert.ok(existsSync(join(valid, 'theme.json')))
+})

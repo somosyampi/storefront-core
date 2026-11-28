@@ -6,8 +6,8 @@ tema recebe esse modelo e só desenha as seções.
 
 Em construção. Por enquanto, o pacote tem o contrato do modelo de página, as rotas da loja, a
 regra dos redirecionamentos, o contrato do tema, com o validador e o JSON Schema da configuração
-de uma loja, a montagem das seções e o script da plataforma no navegador, com os pixels, o Ana e as
-UTMs.
+de uma loja, a montagem das seções, o script da plataforma no navegador, com os pixels, o Ana e as
+UTMs, e o build do tema.
 
 ## Uso
 
@@ -46,7 +46,28 @@ pixelPage(model) // o que os pixels sabem da página: produto, vitrine, busca ou
 import { start } from '@yampi/storefront-core/browser'
 
 start(config) // no navegador: a sessão, as UTMs no carrinho, as adições e os pixels
+
+import { buildTheme } from '@yampi/storefront-core/build'
+
+await buildTheme({ root: '.', out: 'dist' }) // no Node: { theme, version, core, compatibility_date }
 ```
+
+O build do tema é o mesmo no desenvolvimento e no orquestrador, pelo binário
+`storefront-core-build <pasta do tema> <pasta de saída>`. Ele confere o tema com o `validateTheme`
+e recria a pasta de saída com:
+
+- `worker.js`: o Worker do tema, a partir de `src/index.tsx`;
+- `assets/`: o `public/` do tema e, em `assets/js/`, o JavaScript das ilhas, a partir de
+  `src/client.tsx`;
+- `contract.json`, `schema.json` (o `configSchema` do contrato, o arquivo que a API usa) e
+  `manifest.json`.
+
+O tema só importa os próprios arquivos e os pacotes do ambiente: `react`, `react-dom`,
+`@yampi/store-components` e o núcleo. Eles vêm de onde o núcleo está instalado, nas versões que a
+plataforma escolhe, e qualquer outro import faz o build falhar. Cada `next/*` que o store-components
+importa sai de `src/shims/` do tema. As ilhas são os arquivos `'use client'` que o `src/client.tsx`
+importa: no Worker, cada componente que eles exportam sai embrulhado pelo `island` de
+`src/island.tsx`, e o que termina em `Provider`, pelo `provider`.
 
 O script da plataforma no navegador é do núcleo, não do tema. A plataforma o injeta em toda
 página, menos na prévia, com a configuração da loja (`PixelConfig`) embutida como JSON com o `<`

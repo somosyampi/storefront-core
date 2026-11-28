@@ -1,0 +1,153 @@
+import { build, type Plugin } from 'esbuild'
+import { cpSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { configSchema } from './schema.ts'
+import type { Theme } from './theme.ts'
+import { validateTheme } from './validate.ts'
+
+export type BuildManifest = { theme: string; version: string; core: string; compatibility_date: string }
+
+const CORE = fileURLToPath(new URL('..', import.meta.url))
+// A busca dos pacotes começa na pasta de cima do núcleo, para não achar as cópias que o npm aninha dentro dele.
+const ENVIRONMENT = dirname(CORE)
+const PACKAGES = ['react', 'react-dom', '@yampi/store-components', '@yampi/storefront-core']
+const CORE_VERSION: string = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8')).version
+const COMPATIBILITY_DATE = '2026-09-01'
+const ASSETS = '/_yampi/tema/'
+const CLIENT = /^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)*['"]use client['"]/
+const OWN = Symbol('own')
+
+const inside = (root: string, path: string) => path.startsWith(root + sep) && !path.slice(root.length).split(sep).includes('node_modules')
+const packageName = (path: string) => path.split('/').slice(0, path.startsWith('@') ? 2 : 1).join('/')
+const slug = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+
+function readTheme(root: string) {
+  const read = (path: string) => {
+    try {
+      return JSON.parse(readFileSync(join(root, path), 'utf8'))
+    } catch (error) {
+      throw new Error(`${path}: ${(error as Error).message}`)
+    }
+  }
+  // Em ordem, porque a do sistema de arquivos muda de uma máquina para outra, e o contrato e o schema saem iguais.
+  const each = (dir: string, file = '') =>
+    existsSync(join(root, dir))
+      ? Object.fromEntries(
+          readdirSync(join(root, dir))
+            .filter((name) => !name.startsWith('.'))
+            .sort()
+            .map((name) => [name.replace(/\.json$/, ''), read(`${dir}/${name}${file}`)]),
+        )
+      : {}
+  return { manifest: read('theme.json'), settings: read('config/settings_schema.json'), sections: each('sections', '/schema.json'), templates: each('templates'), groups: each('groups'), presets: each('config/presets') }
+}
+
+function environment(root: string): Plugin {
+  return {
+    name: 'environment',
+    setup(build) {
+      build.onResolve({ filter: /.*/ }, async (args) => {
+        if (args.pluginData === OWN) return undefined
+        if (args.path.startsWith('next/')) {
+          const name = args.path.slice('next/'.length)
+          const shim = ['.tsx', '.ts'].map((extension) => join(root, 'src/shims', name + extension)).find((path) => existsSync(path))
+          return shim ? { path: shim } : { errors: [{ text: `falta src/shims/${name}.tsx, que troca o ${args.path} do store-components` }] }
+        }
+        if (!inside(root, args.importer)) return undefined
+        if (/^[./]/.test(args.path)) {
+          const found = await build.resolve(args.path, { kind: args.kind, importer: args.importer, resolveDir: args.resolveDir, pluginData: OWN })
+          return found.errors.length || inside(root, found.path) ? found : { errors: [{ text: `${args.path} fica fora da pasta do tema` }] }
+        }
+        const name = packageName(args.path)
+        if (name === '@yampi/storefront-core') {
+          const file = join(CORE, 'src', `${args.path.slice(name.length + 1)}.ts`)
+          return existsSync(file) ? { path: file } : { errors: [{ text: `o núcleo não exporta ${args.path}` }] }
+        }
+        if (!PACKAGES.includes(name)) return { errors: [{ text: `o tema importa ${args.path}, que não está no ambiente do build: só ${PACKAGES.join(', ')} e os arquivos do próprio tema` }] }
+        const found = await build.resolve(args.path, { kind: args.kind, resolveDir: ENVIRONMENT, pluginData: OWN })
+        return found.errors.length ? { errors: [{ text: `o ambiente do build não tem ${args.path}` }] } : found
+      })
+    },
+  }
+}
+
+function islands(root: string, files: Map<string, string[]>): Plugin {
+  const wrappers = JSON.stringify(join(root, 'src/island.tsx'))
+  return {
+    name: 'islands',
+    setup(build) {
+      build.onLoad({ filter: /\.[cm]?[jt]sx?$/ }, ({ path, suffix }) => {
+        const names = suffix === '?original' ? undefined : files.get(path)
+        if (!names) return undefined
+        const original = JSON.stringify(`${path}?original`)
+        const wrap = (name: string) => (name.endsWith('Provider') ? `provider(original.${name})` : `island(${JSON.stringify(name)}, original.${name})`)
+        return {
+          resolveDir: dirname(path),
+          contents: [
+            `import * as original from ${original}`,
+            `import { island, provider } from ${wrappers}`,
+            `export * from ${original}`,
+            ...names.filter((name) => /^[A-Z]/.test(name)).map((name) => `export const ${name} = ${wrap(name)}`),
+          ].join('\n'),
+        }
+      })
+    },
+  }
+}
+
+export async function buildTheme(options: { root: string; out: string }): Promise<BuildManifest> {
+  const root = realpathSync(resolve(options.root))
+  const out = resolve(options.out)
+  const theme = readTheme(root)
+  const problems = validateTheme(theme)
+  if (problems.length) throw new Error(problems.map(({ file, path, message }) => `${file} ${path}: ${message}`).join('\n'))
+  const manifest: BuildManifest = { theme: slug(theme.manifest.name), version: theme.manifest.version, core: CORE_VERSION, compatibility_date: COMPATIBILITY_DATE }
+  if (!manifest.theme) throw new Error('theme.json name: o nome do tema precisa de letras ou números, que dão nome ao Worker')
+
+  if (existsSync(out) && readdirSync(out).length > 0 && !existsSync(join(out, 'manifest.json'))) throw new Error(`${out} tem outros arquivos e não é a saída de um build`)
+  rmSync(out, { recursive: true, force: true })
+  const assets = join(out, 'assets')
+  if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), assets, { recursive: true, filter: (path) => !basename(path).startsWith('.') })
+
+  const common = {
+    bundle: true,
+    format: 'esm',
+    target: 'es2022',
+    minify: true,
+    jsx: 'automatic',
+    absWorkingDir: root,
+    define: { 'process.env.NODE_ENV': '"production"' },
+    logLevel: 'silent',
+  } as const
+  const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root)] })
+  const script = resolve(root, Object.keys(client.metafile.outputs).find((file) => file.endsWith('.js'))!)
+
+  // Só os 'use client' que o src/client.tsx importa: uma ilha que ele não conhece quebraria a página no navegador.
+  const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
+  const scan = imported.length ? await build({ entryPoints: imported, write: false, metafile: true, outdir: out, absWorkingDir: root, logLevel: 'silent' }) : undefined
+  const files = new Map(Object.values(scan?.metafile.outputs ?? {}).map((output) => [resolve(root, output.entryPoint!), output.exports]))
+
+  await build({
+    ...common,
+    entryPoints: ['src/index.tsx'],
+    platform: 'neutral',
+    conditions: ['workerd', 'worker', 'browser'],
+    mainFields: ['module', 'main'],
+    loader: { '.css': 'text' },
+    define: { ...common.define, __CLIENT_SCRIPT__: JSON.stringify(ASSETS + relative(assets, script).split(sep).join('/')) },
+    outfile: join(out, 'worker.js'),
+    plugins: [environment(root), islands(root, files)],
+  })
+
+  writeFileSync(join(out, 'contract.json'), JSON.stringify(theme))
+  writeFileSync(join(out, 'schema.json'), `${JSON.stringify(configSchema(theme as unknown as Theme), null, 2)}\n`)
+  writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+  return manifest
+}

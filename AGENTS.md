@@ -24,6 +24,8 @@ arquivo, como trabalhar nele.
 - `src/schema.ts`: o JSON Schema da configuração de uma loja, gerado do tema, para a API conferir
   em PHP. O `ajv` só entra nos testes, para provar que o schema aceita e recusa o mesmo que o
   validador.
+- `src/build.ts` e `bin/storefront-core-build.js`: o build do tema, no Node: o Worker, as ilhas, o
+  contrato, o schema e o manifesto.
 - `src/fixtures.test.ts`: o tema e a loja de exemplo dos testes.
 - `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 
