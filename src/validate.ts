@@ -5,7 +5,7 @@ export type Problem = { file: string; path: string; message: string }
 export type ThemeFiles = { manifest: unknown; settings: unknown; sections: Record<string, unknown>; templates: Record<string, unknown>; groups?: Record<string, unknown>; presets?: Record<string, unknown> }
 
 type Report = (path: string, message: string) => void
-type Mode = 'theme' | 'store'
+type Mode = 'theme' | 'store' | 'assembly'
 type Scope = { css?: Set<string>; list?: boolean }
 
 export const MAX_IDS = 24
@@ -14,7 +14,7 @@ export const MAX_RUNS = 100
 export const MAX_SECTIONS = 50
 export const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, richtext: 20_000, url: 2_000, alt: 300 }
 // Estes vão para o schema, que a API confere com PCRE: lá o $ aceita um \n no fim, e o (?![\s\S]) só casa no fim do texto.
-export const LINK = /^(\/(?![/\\])|https:\/\/)\S*(?![\s\S])/
+export const LINK = /^(\/(?![/\\])|https:\/\/[^\s/\\?#@:])\S*(?![\s\S])/
 export const COLOR = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\s\S])/
 export const SECTION_ID = /^[a-z0-9][a-z0-9-]{0,63}(?![\s\S])/
 const PLAIN = 'texto puro e não vazio: o schema não aceita < nem >'
@@ -82,8 +82,9 @@ function richTextProblem(value: unknown): string | null {
   return length > LENGTH.richtext ? `esperava um texto de até ${LENGTH.richtext} caracteres` : null
 }
 
-function isImage(value: unknown) {
+function isImage(value: unknown, mode: Mode) {
   if (!isObject(value) || typeof value.url !== 'string') return false
+  if (mode !== 'assembly' && unknownKeys(value, ['url', 'alt']).length > 0) return false
   if (value.alt !== undefined && (typeof value.alt !== 'string' || !fits(value.alt, LENGTH.alt))) return false
   try {
     // O valor é gravado como veio: só passa o endereço que o parser não precisou reescrever.
@@ -121,7 +122,7 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
     case 'color':
       return typeof value === 'string' && COLOR.test(value) ? null : 'esperava uma cor hexadecimal, como #171614'
     case 'image':
-      return isImage(value) ? null : `esperava uma imagem de ${IMAGE_HOSTS.join(' ou ')}`
+      return isImage(value, mode) ? null : `esperava uma imagem de ${IMAGE_HOSTS.join(' ou ')}`
     case 'category':
     case 'product':
     case 'collection':
@@ -137,7 +138,7 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
       if (!Array.isArray(value) || value.length > max || !value.every(isObject)) return `esperava uma lista de até ${max} itens`
       const fields = (Array.isArray(setting.fields) ? setting.fields : []).filter((field) => isObject(field) && typeof field.id === 'string')
       for (const [index, item] of value.entries()) {
-        const extra = mode === 'theme' ? unknownKeys(item, fields.map((field) => field.id)) : []
+        const extra = mode === 'assembly' ? [] : unknownKeys(item, fields.map((field) => field.id))
         if (extra.length) return `item ${index}: campo que o schema não declara: ${extra[0]}`
         for (const field of fields)
           if (field.type !== 'list' && Object.hasOwn(item, field.id)) {
@@ -152,7 +153,7 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
   }
 }
 
-export const valueProblem = (setting: Setting, value: unknown) => invalid(setting, value)
+export const valueProblem = (setting: Setting, value: unknown) => invalid(setting, value, 'assembly')
 
 function checkKind(setting: Setting, report: Report, at: string, scope: Scope) {
   let ok = true
@@ -265,7 +266,7 @@ function checkValues(settings: Setting[], values: unknown, report: Report, path:
 
 function checkSections(sections: Record<string, SectionSchema>, place: Place, value: unknown, report: Report, mode: Mode, template?: Template) {
   if (!isObject(value) || !Array.isArray(value.sections)) return report('sections', 'esperava { "sections": [...] }')
-  if (mode === 'theme') for (const key of unknownKeys(value, ['sections'])) report(key, 'o modelo não usa esta chave')
+  for (const key of unknownKeys(value, ['sections'])) report(key, 'o modelo não usa esta chave')
   const list: unknown[] = value.sections
   if (list.length > MAX_SECTIONS) report('sections', `no máximo ${MAX_SECTIONS} seções por página`)
   const ids = new Set<string>()

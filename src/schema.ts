@@ -58,7 +58,7 @@ function value(setting: Setting): Schema {
     case 'color':
       return { type: 'string', pattern: COLOR.source }
     case 'image':
-      return { type: ['object', 'null'], required: ['url'], properties: { url: { type: 'string', pattern: IMAGE }, alt: { type: 'string', maxLength: LENGTH.alt } } }
+      return { type: ['object', 'null'], required: ['url'], additionalProperties: false, properties: { url: { type: 'string', pattern: IMAGE }, alt: { type: 'string', maxLength: LENGTH.alt } } }
     case 'category':
     case 'product':
     case 'collection':
@@ -68,7 +68,7 @@ function value(setting: Setting): Schema {
     case 'reviews':
       return { type: ['array', 'null'], maxItems: upTo(setting.max, MAX_IDS), uniqueItems: true, items: ID }
     case 'list':
-      return { type: 'array', maxItems: upTo(setting.max, MAX_ITEMS), items: { type: 'object', properties: values(setting.fields.filter((field) => field.type !== 'list')) } }
+      return { type: 'array', maxItems: upTo(setting.max, MAX_ITEMS), items: { type: 'object', additionalProperties: false, properties: values(setting.fields.filter((field) => field.type !== 'list')) } }
   }
 }
 
@@ -100,6 +100,7 @@ function place(theme: Theme, where: Place, template: Template): Schema {
   return {
     type: 'object',
     required: ['sections'],
+    additionalProperties: false,
     properties: {
       sections: {
         type: 'array',

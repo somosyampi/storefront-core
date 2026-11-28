@@ -94,10 +94,11 @@ esse sinal, e a prévia nunca entra no cache.
 
 O `configSchema` é o que a API usa para conferir em PHP a configuração que o editor grava. Ele
 cobre o formato e os limites de cada campo e de cada página e, como o validador, recusa a chave
-que a configuração não usa e o campo que o tema não declara, nas configurações globais e nas de
-cada seção. Quatro regras do validador ficam de fora, e a API as confere à parte: id de seção
-repetido na página, a ordem das seções fixas, o tamanho total do texto rico e o passo de um número
-quando é decimal ou não parte de um múltiplo do mínimo. O endereço de imagem é uma aproximação,
-por expressão regular, do que o validador aceita.
+que a configuração não usa e o campo que o tema não declara em qualquer nível: nas configurações
+globais, nas páginas, nos grupos, nas seções, nos itens de lista e nas imagens. Quatro regras do
+validador ficam de fora, e a API as confere à parte: id de seção repetido na página, a ordem das
+seções fixas, o tamanho total do texto rico e o passo de um número quando é decimal ou não parte de
+um múltiplo do mínimo. O endereço de imagem é uma aproximação, por expressão regular, do que o
+validador aceita.
 
 O repositório é privado por enquanto: instalar pede acesso a ele.
