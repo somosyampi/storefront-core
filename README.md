@@ -62,12 +62,18 @@ e recria a pasta de saída com:
 - `contract.json`, `schema.json` (o `configSchema` do contrato, o arquivo que a API usa) e
   `manifest.json`.
 
+A pasta de saída tem de estar vazia ou ser a saída de outro build, com o `manifest.json` dele, e não
+pode ser a pasta do tema nem ficar acima dela. O build monta tudo numa pasta temporária e só troca a
+saída no fim: um build que falha deixa a anterior como estava.
+
 O tema só importa os próprios arquivos e os pacotes do ambiente: `react`, `react-dom`,
 `@yampi/store-components` e o núcleo. Eles vêm de onde o núcleo está instalado, nas versões que a
 plataforma escolhe, e qualquer outro import faz o build falhar. Cada `next/*` que o store-components
 importa sai de `src/shims/` do tema. As ilhas são os arquivos `'use client'` que o `src/client.tsx`
 importa: no Worker, cada componente que eles exportam sai embrulhado pelo `island` de
-`src/island.tsx`, e o que termina em `Provider`, pelo `provider`.
+`src/island.tsx`, e o que termina em `Provider`, pelo `provider`. Componente é o export com
+inicial maiúscula que é função, `memo`, `forwardRef` ou `lazy`; o resto, como uma constante, sai
+como está.
 
 O HTML de uma seção pode ficar na pasta dela, em `sections/<nome>/index.tsx`, ao lado do
 `schema.json`, com o componente como exportação padrão. O build registra essas seções, e o tema as lê
