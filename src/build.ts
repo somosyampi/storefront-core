@@ -57,7 +57,7 @@ function readTheme(root: string) {
   return { manifest: read('theme.json'), settings: read('config/settings_schema.json'), sections: each('sections', '/schema.json'), templates: each('templates'), groups: each('groups'), presets: each('config/presets') }
 }
 
-function environment(root: string): Plugin {
+function environment(root: string, types: string[]): Plugin {
   return {
     name: 'environment',
     setup(build) {
@@ -84,13 +84,13 @@ function environment(root: string): Plugin {
         const found = await build.resolve(args.path, { kind: args.kind, resolveDir: ENVIRONMENT, pluginData: OWN })
         return found.errors.length ? { errors: [{ text: `o ambiente do build não tem ${args.path}` }] } : found
       })
-      build.onLoad({ filter: /.*/, namespace: 'sections' }, ({ path }) => ({ resolveDir: root, contents: registry(path) }))
+      build.onLoad({ filter: /.*/, namespace: 'sections' }, ({ path }) => ({ resolveDir: root, contents: registry(path, types) }))
     },
   }
 }
 
-function registry(dir: string) {
-  const names = existsSync(dir) ? readdirSync(dir).filter((name) => existsSync(join(dir, name, 'index.tsx'))).sort() : []
+function registry(dir: string, types: string[]) {
+  const names = types.filter((type) => existsSync(join(dir, type, 'index.tsx')))
   return [
     ...names.map((name, index) => `import section${index} from ${JSON.stringify(join(dir, name, 'index.tsx'))}`),
     `export const sections = { ${names.map((name, index) => `${JSON.stringify(name)}: section${index}`).join(', ')} }`,
@@ -148,7 +148,7 @@ export async function buildTheme(options: { root: string; out: string }): Promis
   try {
     const assets = join(work, 'assets')
     if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), assets, { recursive: true, filter: (path) => !basename(path).startsWith('.') })
-    const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root)] })
+    const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root, Object.keys(theme.sections))] })
     const script = resolve(root, Object.keys(client.metafile.outputs).find((file) => file.endsWith('.js'))!)
 
     const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
@@ -164,7 +164,7 @@ export async function buildTheme(options: { root: string; out: string }): Promis
       loader: { '.css': 'text' },
       define: { ...common.define, __CLIENT_SCRIPT__: JSON.stringify(ASSETS + relative(assets, script).split(sep).join('/')) },
       outfile: join(work, 'worker.js'),
-      plugins: [environment(root), islands(root, files)],
+      plugins: [environment(root, Object.keys(theme.sections)), islands(root, files)],
     })
 
     writeFileSync(join(work, 'contract.json'), JSON.stringify(theme))
