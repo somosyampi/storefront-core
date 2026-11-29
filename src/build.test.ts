@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { after, test } from 'node:test'
@@ -121,5 +121,7 @@ test('um build que falha deixa a saída anterior como estava, e o seguinte a rec
   const broken = theme('falha', (files) => (files['src/index.tsx'] = `import './nada'\n${files['src/index.tsx']}`))
   await assert.rejects(buildTheme({ root: broken, out }), /nada/)
   assert.equal(readFileSync(join(out, 'worker.js'), 'utf8'), worker)
+  assert.deepEqual(readdirSync(dirname(out)), ['dist'])
   await buildTheme({ root: theme('falha'), out })
+  assert.deepEqual(readdirSync(dirname(out)), ['dist'])
 })
