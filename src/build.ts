@@ -151,7 +151,7 @@ export async function buildTheme(options: { root: string; out: string }): Promis
     const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root, Object.keys(theme.sections))] })
     const script = resolve(root, Object.keys(client.metafile.outputs).find((file) => file.endsWith('.js'))!)
 
-    const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
+    const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external || input.path.startsWith('sections:') ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
     const scan = imported.length ? await build({ entryPoints: imported, write: false, metafile: true, outdir: work, absWorkingDir: root, logLevel: 'silent' }) : undefined
     const files = new Map(Object.values(scan?.metafile.outputs ?? {}).map((output) => [resolve(root, output.entryPoint!), output.exports]))
 
