@@ -28,7 +28,7 @@ Cada arquivo de `src/` é um caminho do pacote, como `@yampi/storefront-core/rou
 ## Build de um tema
 
 ```bash
-npx storefront-core-build <pasta do tema> <pasta de saída>
+npx storefront-core-build <pasta do tema> <pasta de saída> [--asset-base <base>]
 ```
 
 O build lê do tema:
@@ -43,6 +43,8 @@ Ele confere o contrato com o `validateTheme` e gera o `worker.js`, os `assets/`,
 o `schema.json` e o `manifest.json`, igual no desenvolvimento e no orquestrador. O tema só importa os
 próprios arquivos, o `react`, o `react-dom`, o `@yampi/store-components` e o núcleo, que vêm de onde
 o núcleo está instalado.
+
+Com `--asset-base`, os endereços dos arquivos do tema saem nessa base, e não em `/_yampi/tema/`.
 
 ## Desenvolvimento
 

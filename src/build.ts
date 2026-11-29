@@ -1,13 +1,13 @@
-import { build, type Plugin } from 'esbuild'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { build, type Loader, type Plugin } from 'esbuild'
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { configSchema } from './schema.ts'
 import type { Theme } from './theme.ts'
 import { validateTheme } from './validate.ts'
 
-export type BuildManifest = { theme: string; version: string; core: string; compatibility_date: string }
+export type BuildManifest = { theme: string; version: string; core: string; compatibility_date: string; asset_base: string }
 
 const CORE = fileURLToPath(new URL('..', import.meta.url))
 // Da pasta de cima do núcleo, para não achar as cópias que o npm aninha dentro dele.
@@ -16,6 +16,8 @@ const PACKAGES = ['react', 'react-dom', '@yampi/store-components', '@yampi/store
 const CORE_VERSION: string = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8')).version
 const COMPATIBILITY_DATE = '2026-09-01'
 const ASSETS = '/_yampi/tema/'
+const BASE = /^\/(?:(?!\.\.?\/)[\w.-]+\/)*$/
+const LOADERS: Record<string, Loader> = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'jsx', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.css': 'css' }
 const CLIENT = /^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)*['"]use client['"]/
 const OWN = Symbol('own')
 
@@ -122,13 +124,28 @@ function islands(root: string, files: Map<string, string[]>): Plugin {
   }
 }
 
-export async function buildTheme(options: { root: string; out: string }): Promise<BuildManifest> {
+function assetBase(root: string, base: string): Plugin {
+  return {
+    name: 'asset-base',
+    setup(build) {
+      build.onLoad({ filter: /\.([cm]?[jt]sx?|css)$/ }, ({ path }) => {
+        const contents = inside(root, path) ? readFileSync(path, 'utf8') : ''
+        if (!contents.includes(ASSETS)) return undefined
+        return { contents: contents.replaceAll(ASSETS, base), loader: build.initialOptions.loader?.[extname(path)] ?? LOADERS[extname(path)] }
+      })
+    },
+  }
+}
+
+export async function buildTheme(options: { root: string; out: string; assetBase?: string }): Promise<BuildManifest> {
+  const base = options.assetBase ?? ASSETS
+  if (!BASE.test(base)) throw new Error(`a base dos arquivos tem de começar e terminar com / e só ter letras, números, _, - e ., sem parte vazia, . nem ..: ${base}`)
   const root = realpathSync(resolve(options.root))
   const out = resolve(options.out)
   const theme = readTheme(root)
   const problems = validateTheme(theme)
   if (problems.length) throw new Error(problems.map(({ file, path, message }) => `${file} ${path}: ${message}`).join('\n'))
-  const manifest: BuildManifest = { theme: slug(theme.manifest.name), version: theme.manifest.version, core: CORE_VERSION, compatibility_date: COMPATIBILITY_DATE }
+  const manifest: BuildManifest = { theme: slug(theme.manifest.name), version: theme.manifest.version, core: CORE_VERSION, compatibility_date: COMPATIBILITY_DATE, asset_base: base }
   if (!manifest.theme) throw new Error('theme.json name: o nome do tema precisa de letras ou números, que dão nome ao Worker')
 
   if (relative(existsSync(out) ? realpathSync(out) : out, root).split(sep)[0] !== '..') throw new Error(`${out} é a pasta do tema ou fica acima dela`)
@@ -150,7 +167,16 @@ export async function buildTheme(options: { root: string; out: string }): Promis
   try {
     const assets = join(work, 'assets')
     if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), assets, { recursive: true, filter: (path) => !basename(path).startsWith('.') })
-    const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root, Object.keys(theme.sections))] })
+    for (const entry of base !== ASSETS && existsSync(assets) ? readdirSync(assets, { recursive: true, withFileTypes: true }) : []) {
+      const file = join(entry.parentPath, entry.name)
+      const css = entry.isFile() && entry.name.endsWith('.css') ? readFileSync(file, 'latin1') : ''
+      if (!css.includes(ASSETS)) continue
+      const mode = statSync(file).mode & 0o777
+      chmodSync(file, mode | 0o200)
+      writeFileSync(file, css.replaceAll(ASSETS, base), 'latin1')
+      chmodSync(file, mode)
+    }
+    const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root, Object.keys(theme.sections)), assetBase(root, base)] })
     const script = resolve(root, Object.keys(client.metafile.outputs).find((file) => file.endsWith('.js'))!)
 
     const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external || input.path.startsWith('sections:') ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
@@ -166,9 +192,9 @@ export async function buildTheme(options: { root: string; out: string }): Promis
       conditions: ['workerd', 'worker', 'browser'],
       mainFields: ['module', 'main'],
       loader: { '.css': 'text' },
-      define: { ...common.define, __CLIENT_SCRIPT__: JSON.stringify(ASSETS + relative(assets, script).split(sep).join('/')) },
+      define: { ...common.define, __CLIENT_SCRIPT__: JSON.stringify(base + relative(assets, script).split(sep).join('/')) },
       outfile: join(work, 'worker.js'),
-      plugins: [environment(root, Object.keys(theme.sections)), islands(root, files)],
+      plugins: [environment(root, Object.keys(theme.sections)), islands(root, files), assetBase(root, base)],
     })
 
     writeFileSync(join(work, 'contract.json'), JSON.stringify(theme))
