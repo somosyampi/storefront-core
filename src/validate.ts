@@ -13,7 +13,6 @@ export const MAX_ITEMS = 50
 export const MAX_RUNS = 100
 export const MAX_SECTIONS = 50
 export const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, richtext: 20_000, url: 2_000, alt: 300 }
-// Estes vão para o schema, que a API confere com PCRE: lá o $ aceita um \n no fim, e o (?![\s\S]) só casa no fim do texto.
 export const LINK = /^(\/(?![/\\])|https:\/\/[^\s/\\?#@:])\S*(?![\s\S])/
 export const COLOR = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\s\S])/
 export const SECTION_ID = /^[a-z0-9][a-z0-9-]{0,63}(?![\s\S])/
@@ -49,7 +48,6 @@ export const upTo = (value: unknown, max: number) => (isCount(value, max) ? valu
 const isId = (value: unknown) => Number.isSafeInteger(value) && (value as number) > 0
 const unknownKeys = (value: Record<string, unknown>, allowed: string[]) => Object.keys(value).filter((key) => !allowed.includes(key))
 const join = (path: string, key: string) => (path ? `${path}.${key}` : key)
-// Conta por caractere, como o maxLength do JSON Schema, e não pela unidade UTF-16 do String.length.
 const chars = (text: string) => (text.length > 2 * LENGTH.richtext ? Infinity : [...text].length)
 const fits = (text: string, max: number) => text.length <= max || chars(text) <= max
 const isLink = (value: unknown): value is string => typeof value === 'string' && fits(value, LENGTH.url) && LINK.test(value)
@@ -87,7 +85,6 @@ function isImage(value: unknown, mode: Mode) {
   if (mode !== 'assembly' && unknownKeys(value, ['url', 'alt']).length > 0) return false
   if (value.alt !== undefined && (typeof value.alt !== 'string' || !fits(value.alt, LENGTH.alt))) return false
   try {
-    // O valor é gravado como veio: só passa o endereço que o parser não precisou reescrever.
     const url = new URL(value.url)
     return url.href === value.url && !value.url.includes('#') && url.protocol === 'https:' && IMAGE_HOSTS.includes(url.hostname)
   } catch {
@@ -186,7 +183,6 @@ function checkKind(setting: Setting, report: Report, at: string, scope: Scope) {
           fail(`${where}.image`, images ? 'esperava um arquivo de public/, como /icons/reto.svg' : 'image só vale com display "images"')
         for (const key of unknownKeys(option, ['value', 'label', 'image'])) fail(`${where}.${key}`, 'a opção não usa esta chave')
       })
-      // O valor vira `--variavel: valor` no <head>: um ; ou uma chave sairiam da variável.
       if ('css' in setting && setting.options.some((option) => isObject(option) && typeof option.value === 'string' && /[;{}<>\\]/.test(option.value)))
         fail('options', 'com css, os valores das opções não aceitam ; { } < > nem \\')
       break

@@ -4,12 +4,9 @@ const CART_TOKEN = 'yampi_cart_token'
 const SESSION = 'yampi_session'
 const UTMS = 'yampi_utms'
 const UTM_KEYS = ['utm_source', 'utm_campaign', 'utm_term', 'utm_content', 'utm_medium', 'utm_name', 'utm_email']
-// O nome e o e-mail que a campanha põe no endereço são dados pessoais: valem na página que os trouxe e não ficam guardados.
 const PERSONAL = ['utm_name', 'utm_email']
-// As UTMs valem por 30 dias desde a página que as trouxe: voltar à loja não estende a campanha.
 const UTMS_MAX_AGE = 30 * 24 * 60 * 60 * 1000
 
-/** Só os campos do item do carrinho do checkout que os eventos usam. */
 type CheckoutItem = {
   product_id: number
   product_option_id: number
@@ -20,7 +17,6 @@ type CheckoutItem = {
   categories?: { name?: string }[]
 }
 
-// Os stubs dos serviços seguem os snippets oficiais, que guardam as chamadas em propriedades da própria função.
 const host = globalThis as any
 
 export function utmsFrom(search: string): Record<string, string> {
@@ -28,7 +24,6 @@ export function utmsFrom(search: string): Record<string, string> {
   return Object.fromEntries(UTM_KEYS.flatMap((key) => (params.get(key) ? [[key, params.get(key) as string]] : [])))
 }
 
-/** O corpo de uma chamada ao carrinho com os campos da plataforma; o que o carrinho já mandou fica. */
 export function withFields(body: string, fields: Record<string, unknown>) {
   if (!Object.keys(fields).length) return body
   try {
@@ -84,7 +79,6 @@ export function start(config: PixelConfig) {
 
   watchCart(config.cart, visit, (items) => emit({ type: 'add_to_cart', items }))
 
-  // Os serviços de fora só entram depois que a página carregou, para não disputar a rede com ela.
   const boot = () => {
     stubs(config)
     pixelScripts(config).forEach((src) => inject(src))
@@ -97,8 +91,7 @@ export function start(config: PixelConfig) {
   else addEventListener('load', later, { once: true })
 }
 
-// O Ana usa o token do carrinho como sessão. Antes do carrinho, vale um id no mesmo formato, que o carrinho adota ao nascer:
-// criar o próprio token já na primeira página faria o carrinho consultar o checkout em toda página.
+// Criar o token do carrinho já na primeira página faria o carrinho consultar o checkout em toda página.
 function session() {
   try {
     const known = localStorage.getItem(CART_TOKEN) ?? localStorage.getItem(SESSION)
@@ -122,12 +115,10 @@ function storedUtms(): Record<string, string> {
     else localStorage.removeItem(UTMS)
     return utms
   } catch {
-    // Com o armazenamento bloqueado, valem só as UTMs desta página.
     return fresh
   }
 }
 
-// O carrinho é do tema, mas fala direto com o checkout: observar essas chamadas vale para qualquer carrinho.
 function watchCart(cart: string, { utms, recommendation }: Visit, added: (items: Item[]) => void) {
   const items = new URL(cart)
   const original = window.fetch
@@ -138,7 +129,6 @@ function watchCart(cart: string, { utms, recommendation }: Visit, added: (items:
     try {
       url = new URL(request ? request.url : String(input), location.href)
     } catch {
-      // O endereço inválido segue para o fetch do navegador, que rejeita a promessa em vez de lançar, como quem chamou espera.
       return original(input, init)
     }
     const body = init?.body
@@ -146,7 +136,6 @@ function watchCart(cart: string, { utms, recommendation }: Visit, added: (items:
 
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
     const adding = method === 'POST' && url.pathname === items.pathname
-    // A recomendação que levou ao produto vai com a adição, como o checkout espera.
     const recommended = adding && recommendation ? { has_recomm: true, item_metadata: [{ recomm_id: Number(recommendation) || recommendation }] } : {}
     const sent = withFields(body, { ...utms, ...recommended })
     const response = original(input, { ...init, body: sent })
@@ -203,11 +192,9 @@ function run({ to, method, instance, args }: Call) {
     const target = instance ? host[to].instance(instance) : host[to]
     ;(method ? target[method] : target).apply(target, args)
   } catch {
-    // Um serviço que falha não leva os outros junto.
   }
 }
 
-// sendBeacon manda o evento sem esperar resposta e sem CORS, mesmo que o visitante já esteja saindo da página.
 function sendServerEvent(events: string, pixel: number, event: string, data: Record<string, unknown>) {
   const body = new URLSearchParams({ pixel_id: String(pixel), event, event_id: crypto.randomUUID(), source_url: location.href })
   const fields: [string, unknown][] = [...Object.entries(data), ['fbp', cookie('_fbp')], ['fbc', cookie('_fbc') ?? clickId()]]
@@ -218,7 +205,6 @@ function sendServerEvent(events: string, pixel: number, event: string, data: Rec
   navigator.sendBeacon?.(events, body)
 }
 
-// Na página de chegada, o fbevents.js ainda não criou o _fbc: o clique sai do fbclid do endereço, no formato que a Meta pede.
 function clickId() {
   const fbclid = new URLSearchParams(location.search).get('fbclid')
   return fbclid ? `fb.1.${Date.now()}.${fbclid}` : undefined
@@ -285,7 +271,6 @@ function stubs({ pixels, ga4, gtm, ana, yampi }: PixelConfig) {
   }
 }
 
-// O TikTok e o Kwai usam a mesma fila: cada pixel ganha uma instância, e `load` traz o script dele.
 function queueing(name: string, marker: string, script: string) {
   if (host[name]) return
   host[marker] = name

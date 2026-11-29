@@ -4,7 +4,6 @@ import { resolve } from './routes.ts'
 
 type Service = 'facebook' | 'google' | 'tiktok' | 'pinterest' | 'kwai' | 'taboola' | 'outbrain'
 
-/** De GET …/public/catalog/pixels: `id` é o do cadastro na Yampi; `pixel_id`, o do serviço. */
 export type Pixel = { id: number; pixel_id: string; facebook_type?: string | null }
 export type Pixels = Partial<Record<Service, Pixel[]>>
 
@@ -21,15 +20,10 @@ export type PixelConfig = {
   pixels: Pixels
   ga4?: string
   gtm?: string
-  /** O endereço do script do Ana, que vem do ambiente da plataforma. */
   ana?: string
-  /** O GTM e o GA4 da própria Yampi, em toda loja; os ids vêm do ambiente da plataforma. */
   yampi?: { gtm?: string; ga4?: string }
-  /** A chave pública do Konduto, o antifraude do Yampi Pay. */
   konduto?: string
-  /** A rota pública da API que leva à Meta os eventos dos pixels com token (API de Conversões). */
   events?: string
-  /** O endereço de itens do carrinho no checkout: um POST que dá certo nele é uma adição. */
   cart: string
   page: PixelPage
 }
@@ -38,14 +32,12 @@ export type PixelEvent = { type: 'page'; page: PixelPage } | { type: 'add_to_car
 
 export type Visit = { session?: string; referrer: string; utms: Record<string, string>; recommendation?: string }
 
-/** Uma chamada a um serviço: `window[to]`, ou o método dele, ou o de uma instância. `capi` vai à rota pública da API. */
 export type Call = { to: string; method?: string; instance?: string; args: unknown[] }
 
 const BRL = 'BRL'
 const ADS_GROUP = 'googlePixel'
 const STORE_GROUP = 'storeAnalytics'
 const YAMPI_GROUP = 'yampiAnalytics'
-// Para o Ana, a vitrine nova é uma loja como as do Rocket: mesmo app e mesmo perfil.
 const ANA_APP = 'rocket'
 const ANA_PROFILE = 'store_v2'
 const ANA_EVENTS = {
@@ -96,7 +88,6 @@ export function pixelScripts(config: PixelConfig, now = Date.now()): string[] {
     pixels.pinterest?.length && 'https://s.pinimg.com/ct/core.js',
     taboola && `https://cdn.taboola.com/libtrc/unip/${encodeURIComponent(taboola.pixel_id)}/tfa.js`,
     pixels.outbrain?.length && 'https://amplify.outbrain.com/cp/obtp.js',
-    // O parâmetro muda uma vez por dia, para o navegador buscar a versão nova do Ana.
     ana && `${ana}/ana.min.js?t=${86_400_000 * Math.ceil(now / 86_400_000)}`,
   ].filter((script) => typeof script === 'string')
 }
@@ -115,7 +106,6 @@ export function pixelCalls(config: PixelConfig, event: PixelEvent, visit: Visit)
   ]
 }
 
-/** As meta tags que o Konduto lê ao carregar para saber que página é. */
 export function kondutoTags(page: PixelPage): [string, string][] {
   const kind = page.kind === 'collection' || page.kind === 'promotion' ? 'category' : page.kind
   if (page.kind !== 'product') return [['kdt:page', kind]]
@@ -125,7 +115,6 @@ export function kondutoTags(page: PixelPage): [string, string][] {
   ]
 }
 
-/** Como o Ana classifica a página de onde o visitante veio. */
 export function referrerType(referrer: string, origin: string) {
   if (!referrer) return 'direct'
 
@@ -139,7 +128,6 @@ export function referrerType(referrer: string, origin: string) {
 
   const { kind } = resolve('GET', url.pathname)
   if (kind === 'home' || kind === 'product' || kind === 'search' || kind === 'promotion') return kind
-  // O Ana não tem um tipo para as outras páginas da loja: elas contam como vitrine, e não como visita de fora.
   return 'category'
 }
 
@@ -150,7 +138,6 @@ const call = (to: string, ...args: unknown[]): Call => ({ to, args })
 function facebook(pixels: Pixel[], events: string | undefined, event: PixelEvent): Call[] {
   if (!pixels.length) return []
 
-  // O pixel com token manda os eventos pelo servidor, e o comum pelo navegador: cada um por um caminho só.
   const track = (name: string, data: object) =>
     pixels.flatMap((pixel): Call[] =>
       pixel.facebook_type === 'api_token'
@@ -171,7 +158,6 @@ function facebook(pixels: Pixel[], events: string | undefined, event: PixelEvent
 }
 
 function google(accounts: string[], ga4: string | undefined, yampiGa4: string | undefined, event: PixelEvent): Call[] {
-  // Os eventos de e-commerce vão ao GA4 do lojista e ao da Yampi, cada um no seu grupo.
   const analytics = [...(ga4 ? [STORE_GROUP] : []), ...(yampiGa4 ? [YAMPI_GROUP] : [])]
   if (!accounts.length && !analytics.length) return []
 

@@ -2,7 +2,6 @@ import { decode, type Route } from './routes.ts'
 
 export const REDIRECTED = new Set<Route['kind']>(['home', 'product', 'cookie-policy', 'page', 'search', 'collection', 'promotion', 'category'])
 
-// O caminho chega codificado no pedido e digitado no cadastro: decodificado antes das minúsculas, os dois dão a mesma chave.
 export const redirectPath = (pathname: string) => decode(pathname).replace(/^\/+|\/+$/g, '').toLowerCase()
 
 const sha256 = async (text: string) =>

@@ -72,7 +72,6 @@ test('nenhum padrão do schema aceita um \\n no fim, nem onde o $ casa antes del
   JSON.stringify(configSchema(eleganzio()), (key, value) => (key === 'pattern' && patterns.add(value), value))
   const samples = ['#fff', '/sobre', 'https://images.yampi.me/a.jpg', 'hero']
   for (const pattern of patterns) {
-    // Com a flag m, o $ do JavaScript casa antes de um \n, como o do PCRE no fim do texto.
     const pcre = new RegExp(pattern, 'm')
     const valid = samples.filter((sample) => pcre.test(sample))
     assert.ok(valid.length, pattern)

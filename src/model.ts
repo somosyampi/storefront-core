@@ -45,9 +45,7 @@ export type ListingPage = {
   base: string
   extra?: Record<string, string>
   facets: Facet[]
-  /** Só na vitrine sem filtros: a trilha vai para os buscadores uma vez só. */
   siteUrl?: string
-  /** Na busca que não achou nada, os termos mais buscados da loja, para sugerir outra. */
   popular?: string[]
 }
 
@@ -92,9 +90,7 @@ export type Model = {
   store: Store
   settings: Values
   sections: SectionModel[]
-  /** O topo e o rodapé, quando o tema os monta com seções. Opcional: uma plataforma anterior aos grupos não o manda. */
   groups?: Record<GroupKind, SectionModel[]>
-  /** A página vai para a prévia do editor, que nunca entra no cache: o tema pode mostrar exemplos onde falta conteúdo. */
   preview?: boolean
   searchUrl: string
   siteUrl: string
