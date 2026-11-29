@@ -1,5 +1,6 @@
 import { build, type Plugin } from 'esbuild'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { configSchema } from './schema.ts'
@@ -168,7 +169,8 @@ export async function buildTheme(options: { root: string; out: string }): Promis
     if (existsSync(previous) && !existsSync(out)) renameSync(previous, out)
     throw error
   } finally {
-    rmSync(work, { recursive: true, force: true })
-    rmSync(previous, { recursive: true, force: true })
+    // ponytail: o que o rm não apaga (pasta só de leitura vinda do public/) sobra ao lado da saída, sem falhar o build; chmod antes, se acontecer.
+    await rm(work, { recursive: true, force: true }).catch(() => {})
+    if (existsSync(out)) await rm(previous, { recursive: true, force: true }).catch(() => {})
   }
 }
