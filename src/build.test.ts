@@ -157,6 +157,11 @@ test('um JSON do tema que não abre aponta o arquivo, a linha e a coluna, contad
   await assert.rejects(buildTheme({ root: missing, out: join(temp, 'saida-json-ausente') }), /^Error: config\/settings_schema\.json: ENOENT/)
 })
 
+test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a partir de 1', async () => {
+  const root = theme('sintaxe', (files) => (files['src/index.tsx'] += "export const aviso = 'ação' x\n"))
+  await assert.rejects(buildTheme({ root, out: join(temp, 'saida-sintaxe') }), { message: 'src/index.tsx:6:29: Expected ";" but found "x"' })
+})
+
 test('o build para quando o tema não passa no validador e só recria a saída de outro build', async () => {
   const root = theme('invalido', (files) => delete files['templates/home.json'])
   await assert.rejects(buildTheme({ root, out: join(temp, 'saida-invalido') }), /templates\/home\.json : falta o modelo desta página/)

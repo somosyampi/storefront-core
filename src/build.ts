@@ -224,7 +224,7 @@ export async function buildTheme(options: { root: string; out: string; assetBase
     return manifest
   } catch (error) {
     if (existsSync(previous) && !existsSync(out)) renameSync(previous, out)
-    throw error
+    throw located(error) ?? error
   } finally {
     // ponytail: o que o rm não apaga (pasta só de leitura vinda do public/) sobra ao lado da saída, sem falhar o build; chmod antes, se acontecer.
     await rm(work, { recursive: true, force: true }).catch(() => {})
