@@ -49,12 +49,12 @@ start(config) // no navegador: a sessão, as UTMs no carrinho, as adições e os
 
 import { buildTheme } from '@yampi/storefront-core/build'
 
-await buildTheme({ root: '.', out: 'dist' }) // no Node: { theme, version, core, compatibility_date }
+await buildTheme({ root: '.', out: 'dist' }) // no Node: { theme, version, core, compatibility_date, asset_base }
 ```
 
 O build do tema é o mesmo no desenvolvimento e no orquestrador, pelo binário
-`storefront-core-build <pasta do tema> <pasta de saída>`. Ele confere o tema com o `validateTheme`
-e recria a pasta de saída com:
+`storefront-core-build <pasta do tema> <pasta de saída> [--asset-base <base>]`. Ele confere o tema
+com o `validateTheme` e recria a pasta de saída com:
 
 - `worker.js`: o Worker do tema, a partir de `src/index.tsx`;
 - `assets/`: o `public/` do tema e, em `assets/js/`, o JavaScript das ilhas, a partir de
@@ -66,6 +66,14 @@ A pasta de saída tem de estar vazia ou ser a saída de outro build, com o `mani
 pode ser a pasta do tema nem ficar acima dela. O build monta tudo numa pasta temporária ao lado da
 saída e só troca as duas no fim, por renomeação: um build que falha, inclusive na troca, deixa a
 anterior como estava.
+
+Os arquivos do tema ficam em `assets/`, e o HTML os pede pela base dos arquivos, `/_yampi/tema/` por
+padrão. O orquestrador passa uma base por versão (`--asset-base /_yampi/tema/<worker>/`, ou
+`assetBase`), para a prévia de um rascunho e a troca de versão acharem os arquivos da versão certa. O
+build troca o `/_yampi/tema/` que o código e o CSS do tema escrevem por essa base, no Worker e no
+JavaScript das ilhas, e a grava em `asset_base`, no `manifest.json`. O script das ilhas também sai
+nela. A base começa e termina em `/`, e cada parte dela só tem letras, números, `_`, `-` e `.`, sem
+parte vazia, `.` nem `..`.
 
 O tema só importa os próprios arquivos e os pacotes do ambiente: `react`, `react-dom`,
 `@yampi/store-components` e o núcleo. Eles vêm de onde o núcleo está instalado, nas versões que a

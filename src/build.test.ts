@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
@@ -43,7 +44,7 @@ test('o build gera o Worker, os assets, o contrato, o schema e o manifesto do te
   const manifest = await buildTheme({ root: theme('loja'), out })
   const read = (path: string) => readFileSync(join(out, path), 'utf8')
   const core = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
-  assert.deepEqual(manifest, { theme: 'eleganzio', version: '1.0.0', core, compatibility_date: '2026-09-01' })
+  assert.deepEqual(manifest, { theme: 'eleganzio', version: '1.0.0', core, compatibility_date: '2026-09-01', asset_base: '/_yampi/tema/' })
   assert.deepEqual(JSON.parse(read('manifest.json')), manifest)
   const { manifest: own, settings, sections, templates, presets } = eleganzio()
   const sorted = (record: Record<string, unknown>) => Object.fromEntries(Object.entries(record).sort(([a], [b]) => (a < b ? -1 : 1)))
@@ -62,6 +63,44 @@ test('o build gera o Worker, os assets, o contrato, o schema e o manifesto do te
   assert.equal(model, String(MODEL_VERSION))
   assert.match(script, /^\/_yampi\/tema\/js\/client\.\w+\.js$/)
   assert.ok(existsSync(join(out, 'assets', script.slice('/_yampi/tema/'.length))))
+})
+
+test('a base dos arquivos vale para o script das ilhas, o CSS e os endereços que o tema escreve, e os arquivos ficam em assets/', async () => {
+  const root = theme('base', (files) => {
+    files['src/fonts.css'] = '@font-face{src:url(/_yampi/tema/fonts/a.woff2)}'
+    files['src/buy.tsx'] += "export const ICON = '/_yampi/tema/icone.svg'\n"
+    files['src/client.tsx'] += "console.log('/_yampi/tema/navegador.svg')\n"
+    files['src/index.tsx'] = "import css from './fonts.css'\nimport { Buy, ICON } from './buy'\ndeclare const __CLIENT_SCRIPT__: string\nexport default { fetch: () => new Response([css, ICON, '</_yampi/tema/fonts/a.woff2>', Buy({ label: 'Comprar' }), __CLIENT_SCRIPT__].join('|')) }\n"
+  })
+  const cases: [string | undefined, string][] = [
+    [undefined, '/_yampi/tema/'],
+    ['/_yampi/tema/eleganzio-1-0-1/', '/_yampi/tema/eleganzio-1-0-1/'],
+  ]
+  for (const [assetBase, base] of cases) {
+    const out = join(temp, `saida-base-${assetBase ? 'versao' : 'padrao'}`)
+    assert.equal((await buildTheme({ root, out, assetBase })).asset_base, base)
+    const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
+    const [css, icon, preload, buy, script] = (await (await worker.fetch()).text()).split('|')
+    assert.deepEqual([css, icon, preload, buy], [`@font-face{src:url(${base}fonts/a.woff2)}`, `${base}icone.svg`, `<${base}fonts/a.woff2>`, '<yampi-island data-c="Buy"><button>Comprar</button></yampi-island>'])
+    assert.ok(script.startsWith(base))
+    assert.match(script.slice(base.length), /^js\/client\.\w+\.js$/)
+    assert.ok(readFileSync(join(out, 'assets', script.slice(base.length)), 'utf8').includes(`"${base}navegador.svg"`))
+  }
+})
+
+test('a base dos arquivos começa e termina em / e não tem parte vazia, . nem ..', async () => {
+  for (const assetBase of ['_yampi/tema/', '/_yampi/tema', '/_yampi/../tema/', '/./', '//cdn.test/', '/a b/', '/a"/']) {
+    await assert.rejects(buildTheme({ root: theme('base-invalida'), out: join(temp, 'saida-base-invalida'), assetBase }), /^Error: a base dos arquivos/, assetBase)
+  }
+  assert.ok(!existsSync(join(temp, 'saida-base-invalida')))
+})
+
+test('o binário passa a --asset-base ao build e recusa a opção sem valor', () => {
+  const bin = fileURLToPath(new URL('../bin/storefront-core-build.js', import.meta.url))
+  const out = join(temp, 'saida-binario')
+  execFileSync(process.execPath, [bin, theme('binario'), out, '--asset-base', '/_yampi/tema/v2/'], { stdio: 'pipe' })
+  assert.equal(JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')).asset_base, '/_yampi/tema/v2/')
+  assert.throws(() => execFileSync(process.execPath, [bin, theme('binario'), out, '--asset-base'], { stdio: 'pipe' }), { status: 2 })
 })
 
 test('o build registra as seções que têm index.tsx, e a que só tem schema.json segue valendo', async () => {
