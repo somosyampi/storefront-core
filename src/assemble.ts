@@ -25,10 +25,8 @@ function read(settings: Setting[], values: unknown): Values {
   return Object.fromEntries(
     settings.map((setting) => {
       const stored = Object.hasOwn(source, setting.id) ? source[setting.id] : undefined
-      // O tema que baixa o máximo de uma lista corta o que passa dele, em vez de trocar a lista inteira pelo padrão.
       const given = Array.isArray(stored) && 'max' in setting && setting.max !== undefined ? stored.slice(0, setting.max) : stored
       const fallback = (setting as { default?: unknown }).default ?? (LISTS.has(setting.type) ? [] : null)
-      // Numa lista só a forma decide: o campo inválido de um item volta ao padrão no read do item, sem levar a lista.
       const checked = setting.type === 'list' ? { ...setting, fields: [] } : setting
       const value = given !== undefined && given !== null && valueProblem(checked, given) === null ? given : fallback
       return [setting.id, setting.type === 'list' ? (value as Values[]).map((item) => read(setting.fields, item)) : value]
@@ -48,8 +46,6 @@ function placed(theme: Theme, own: unknown, template: Template | undefined, plac
   const modeled = (template?.sections ?? []).filter(fits)
   const instances = isObject(own) && Array.isArray(own.sections) ? own.sections.filter(fits) : [...modeled]
 
-  // A fixa que uma versão nova do tema pôs no modelo entra também na página que a loja já gravou: depois do que vem antes
-  // dela no modelo, sem passar da fixa seguinte. Uma fixa é achada pelo tipo; as outras seções, pelo tipo e pelo id.
   const at = (section: SectionInstance) => instances.findIndex((other) => other.type === section.type && (fixed(section) || other.id === section.id))
   modeled.forEach((section, index) => {
     if (!fixed(section) || at(section) >= 0) return

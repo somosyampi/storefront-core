@@ -37,7 +37,6 @@ export type Setting =
   | (Base<'products' | 'banners' | 'reviews'> & { max?: number })
   | (Base<'list'> & { fields: Setting[]; max?: number; default?: Values[] })
 
-/** Grupos de seções que valem para todas as páginas, como o topo e o rodapé. */
 export const GROUPS = ['header', 'footer'] as const
 export type GroupKind = (typeof GROUPS)[number]
 export type Place = PageKind | GroupKind
@@ -61,7 +60,6 @@ export type Theme = {
   presets?: Record<string, Preset>
 }
 
-/** O modelo que a página usa: a busca sem modelo próprio usa o da vitrine. */
 export const templateKind = (theme: Theme, page: PageKind): PageKind => (page === 'search' && !theme.templates.search ? 'listing' : page)
 
 export type Config = { settings?: Values; pages?: Partial<Record<PageKind, Template>>; groups?: Partial<Record<GroupKind, Template>> }

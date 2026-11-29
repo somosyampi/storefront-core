@@ -6,7 +6,6 @@ import type { PixelConfig } from './pixels.ts'
 const CART = 'https://pay.example/cart/items'
 const DAY = 24 * 60 * 60 * 1000
 
-// Um navegador de mentira, só com o que o script toca: a página já carregou e o ocioso roda na hora.
 function visit(address: string, config: Partial<PixelConfig> = {}, stored: Record<string, string> = {}, cookie = '') {
   const storage = new Map(Object.entries(stored))
   const sent: { input: unknown; init?: RequestInit }[] = []
