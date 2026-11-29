@@ -1,4 +1,4 @@
-import { build, type Loader, type Plugin } from 'esbuild'
+import { build, transformSync, type Loader, type Message, type Plugin } from 'esbuild'
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
@@ -38,13 +38,32 @@ const slug = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
+const located = (error: unknown) => {
+  const errors = (error as { errors?: Message[] }).errors
+  if (!errors?.length) return undefined
+  return new Error(errors.map(({ text, location: at }) => (at ? `${at.file}:${at.line}:${Buffer.from(at.lineText).subarray(0, at.column).toString().length + 1}: ${text}` : text)).join('\n'))
+}
+
+function jsonProblem(text: string, sourcefile: string) {
+  try {
+    transformSync(text, { loader: 'json', sourcefile, logLevel: 'silent' })
+  } catch (error) {
+    return located(error)
+  }
+}
 
 function readTheme(root: string) {
   const read = (path: string) => {
+    let text: string
     try {
-      return JSON.parse(readFileSync(join(root, path), 'utf8'))
+      text = readFileSync(join(root, path), 'utf8')
     } catch (error) {
       throw new Error(`${path}: ${(error as Error).message}`)
+    }
+    try {
+      return JSON.parse(text)
+    } catch (error) {
+      throw jsonProblem(text, path) ?? new Error(`${path}: ${(error as Error).message}`)
     }
   }
   const each = (dir: string, file = '') =>

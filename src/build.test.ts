@@ -148,6 +148,15 @@ test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema',
   await assert.rejects(buildTheme({ root: linked, out: join(temp, 'saida-link') }), /next\/fora fica fora da pasta do tema/)
 })
 
+test('um JSON do tema que não abre aponta o arquivo, a linha e a coluna, contada em caracteres a partir de 1', async () => {
+  const root = theme('json-quebrado', (files) => (files['sections/hero/schema.json'] = '{\n  "name": "Seção de destaque",\n  "settings": [\n    { "id": "título", "label": "Título" },\n  ]\n}\n'))
+  await assert.rejects(buildTheme({ root, out: join(temp, 'saida-json-quebrado') }), { message: 'sections/hero/schema.json:4:42: JSON does not support trailing commas' })
+  const empty = theme('json-vazio', (files) => (files['theme.json'] = ''))
+  await assert.rejects(buildTheme({ root: empty, out: join(temp, 'saida-json-vazio') }), { message: 'theme.json:1:1: Unexpected end of file in JSON' })
+  const missing = theme('json-ausente', (files) => delete files['config/settings_schema.json'])
+  await assert.rejects(buildTheme({ root: missing, out: join(temp, 'saida-json-ausente') }), /^Error: config\/settings_schema\.json: ENOENT/)
+})
+
 test('o build para quando o tema não passa no validador e só recria a saída de outro build', async () => {
   const root = theme('invalido', (files) => delete files['templates/home.json'])
   await assert.rejects(buildTheme({ root, out: join(temp, 'saida-invalido') }), /templates\/home\.json : falta o modelo desta página/)
