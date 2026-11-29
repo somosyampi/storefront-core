@@ -68,10 +68,14 @@ test('o build gera o Worker, os assets, o contrato, o schema e o manifesto do te
 test('a base dos arquivos vale para o script das ilhas, o CSS e os endereços que o tema escreve, e os arquivos ficam em assets/', async () => {
   const root = theme('base', (files) => {
     files['src/fonts.css'] = '@font-face{src:url(/_yampi/tema/fonts/a.woff2)}'
+    files['public/fonts/b.woff2'] = 'wOF2 /_yampi/tema/'
     files['src/buy.tsx'] += "export const ICON = '/_yampi/tema/icone.svg'\n"
     files['src/client.tsx'] += "console.log('/_yampi/tema/navegador.svg')\n"
     files['src/index.tsx'] = "import css from './fonts.css'\nimport { Buy, ICON } from './buy'\ndeclare const __CLIENT_SCRIPT__: string\nexport default { fetch: () => new Response([css, ICON, '</_yampi/tema/fonts/a.woff2>', Buy({ label: 'Comprar' }), __CLIENT_SCRIPT__].join('|')) }\n"
   })
+  const sheet = (base: string) => Buffer.from(`@font-face{src:url(${base}fonts/b.woff2)}/* \xe9 */`, 'latin1')
+  mkdirSync(join(root, 'public/vendor'))
+  writeFileSync(join(root, 'public/vendor/fontes.css'), sheet('/_yampi/tema/'))
   const cases: [string | undefined, string][] = [
     [undefined, '/_yampi/tema/'],
     ['/_yampi/tema/eleganzio-1-0-1/', '/_yampi/tema/eleganzio-1-0-1/'],
@@ -85,6 +89,8 @@ test('a base dos arquivos vale para o script das ilhas, o CSS e os endereços qu
     assert.ok(script.startsWith(base))
     assert.match(script.slice(base.length), /^js\/client\.\w+\.js$/)
     assert.ok(readFileSync(join(out, 'assets', script.slice(base.length)), 'utf8').includes(`"${base}navegador.svg"`))
+    assert.deepEqual(readFileSync(join(out, 'assets/vendor/fontes.css')), sheet(base))
+    assert.equal(readFileSync(join(out, 'assets/fonts/b.woff2'), 'utf8'), 'wOF2 /_yampi/tema/')
   }
 })
 

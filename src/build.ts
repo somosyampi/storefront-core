@@ -167,6 +167,11 @@ export async function buildTheme(options: { root: string; out: string; assetBase
   try {
     const assets = join(work, 'assets')
     if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), assets, { recursive: true, filter: (path) => !basename(path).startsWith('.') })
+    for (const entry of existsSync(assets) ? readdirSync(assets, { recursive: true, withFileTypes: true }) : []) {
+      const file = join(entry.parentPath, entry.name)
+      const css = entry.isFile() && entry.name.endsWith('.css') ? readFileSync(file, 'latin1') : ''
+      if (css.includes(ASSETS)) writeFileSync(file, css.replaceAll(ASSETS, base), 'latin1')
+    }
     const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root, Object.keys(theme.sections)), assetBase(root, base)] })
     const script = resolve(root, Object.keys(client.metafile.outputs).find((file) => file.endsWith('.js'))!)
 

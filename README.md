@@ -70,8 +70,8 @@ anterior como estava.
 Os arquivos do tema ficam em `assets/`, e o HTML os pede pela base dos arquivos, `/_yampi/tema/` por
 padrão. O orquestrador passa uma base por versão (`--asset-base /_yampi/tema/<worker>/`, ou
 `assetBase`), para a prévia de um rascunho e a troca de versão acharem os arquivos da versão certa. O
-build troca o `/_yampi/tema/` que o código e o CSS do tema escrevem por essa base, no Worker e no
-JavaScript das ilhas, e a grava em `asset_base`, no `manifest.json`. O script das ilhas também sai
+build troca o `/_yampi/tema/` que o código e o CSS do tema escrevem por essa base, no Worker, no
+JavaScript das ilhas e nos `.css` do `public/`, e a grava em `asset_base`, no `manifest.json`. O script das ilhas também sai
 nela. A base começa e termina em `/`, e cada parte dela só tem letras, números, `_`, `-` e `.`, sem
 parte vazia, `.` nem `..`.
 
