@@ -1,5 +1,6 @@
 import { build, type Plugin } from 'esbuild'
-import { cpSync, existsSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { configSchema } from './schema.ts'
@@ -122,9 +123,6 @@ export async function buildTheme(options: { root: string; out: string }): Promis
 
   if (relative(existsSync(out) ? realpathSync(out) : out, root).split(sep)[0] !== '..') throw new Error(`${out} é a pasta do tema ou fica acima dela`)
   if (existsSync(out) && readdirSync(out).length > 0 && !built(out)) throw new Error(`${out} tem outros arquivos e não é a saída de um build`)
-  rmSync(out, { recursive: true, force: true })
-  const assets = join(out, 'assets')
-  if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), assets, { recursive: true, filter: (path) => !basename(path).startsWith('.') })
 
   const common = {
     bundle: true,
@@ -136,27 +134,36 @@ export async function buildTheme(options: { root: string; out: string }): Promis
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'silent',
   } as const
-  const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root)] })
-  const script = resolve(root, Object.keys(client.metafile.outputs).find((file) => file.endsWith('.js'))!)
+  const work = realpathSync(mkdtempSync(join(tmpdir(), 'storefront-core-build-')))
+  try {
+    const assets = join(work, 'assets')
+    if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), assets, { recursive: true, filter: (path) => !basename(path).startsWith('.') })
+    const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root)] })
+    const script = resolve(root, Object.keys(client.metafile.outputs).find((file) => file.endsWith('.js'))!)
 
-  const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
-  const scan = imported.length ? await build({ entryPoints: imported, write: false, metafile: true, outdir: out, absWorkingDir: root, logLevel: 'silent' }) : undefined
-  const files = new Map(Object.values(scan?.metafile.outputs ?? {}).map((output) => [resolve(root, output.entryPoint!), output.exports]))
+    const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
+    const scan = imported.length ? await build({ entryPoints: imported, write: false, metafile: true, outdir: work, absWorkingDir: root, logLevel: 'silent' }) : undefined
+    const files = new Map(Object.values(scan?.metafile.outputs ?? {}).map((output) => [resolve(root, output.entryPoint!), output.exports]))
 
-  await build({
-    ...common,
-    entryPoints: ['src/index.tsx'],
-    platform: 'neutral',
-    conditions: ['workerd', 'worker', 'browser'],
-    mainFields: ['module', 'main'],
-    loader: { '.css': 'text' },
-    define: { ...common.define, __CLIENT_SCRIPT__: JSON.stringify(ASSETS + relative(assets, script).split(sep).join('/')) },
-    outfile: join(out, 'worker.js'),
-    plugins: [environment(root), islands(root, files)],
-  })
+    await build({
+      ...common,
+      entryPoints: ['src/index.tsx'],
+      platform: 'neutral',
+      conditions: ['workerd', 'worker', 'browser'],
+      mainFields: ['module', 'main'],
+      loader: { '.css': 'text' },
+      define: { ...common.define, __CLIENT_SCRIPT__: JSON.stringify(ASSETS + relative(assets, script).split(sep).join('/')) },
+      outfile: join(work, 'worker.js'),
+      plugins: [environment(root), islands(root, files)],
+    })
 
-  writeFileSync(join(out, 'contract.json'), JSON.stringify(theme))
-  writeFileSync(join(out, 'schema.json'), `${JSON.stringify(configSchema(theme as unknown as Theme), null, 2)}\n`)
-  writeFileSync(join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
-  return manifest
+    writeFileSync(join(work, 'contract.json'), JSON.stringify(theme))
+    writeFileSync(join(work, 'schema.json'), `${JSON.stringify(configSchema(theme as unknown as Theme), null, 2)}\n`)
+    writeFileSync(join(work, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
+    rmSync(out, { recursive: true, force: true })
+    cpSync(work, out, { recursive: true })
+    return manifest
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
 }

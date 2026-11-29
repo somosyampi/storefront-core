@@ -100,3 +100,13 @@ test('o build para quando o tema não passa no validador e só recria a saída d
   await buildTheme({ root: valid, out })
   assert.ok(existsSync(join(out, 'worker.js')))
 })
+
+test('um build que falha deixa a saída anterior como estava, e o seguinte a recria', async () => {
+  const out = join(temp, 'saida-falha', 'dist')
+  await buildTheme({ root: theme('falha'), out })
+  const worker = readFileSync(join(out, 'worker.js'), 'utf8')
+  const broken = theme('falha', (files) => (files['src/index.tsx'] = `import './nada'\n${files['src/index.tsx']}`))
+  await assert.rejects(buildTheme({ root: broken, out }), /nada/)
+  assert.equal(readFileSync(join(out, 'worker.js'), 'utf8'), worker)
+  await buildTheme({ root: theme('falha'), out })
+})
