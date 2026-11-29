@@ -1,6 +1,5 @@
 import { build, type Plugin } from 'esbuild'
-import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { configSchema } from './schema.ts'
@@ -134,7 +133,9 @@ export async function buildTheme(options: { root: string; out: string }): Promis
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'silent',
   } as const
-  const work = realpathSync(mkdtempSync(join(tmpdir(), 'storefront-core-build-')))
+  mkdirSync(dirname(out), { recursive: true })
+  const work = realpathSync(mkdtempSync(join(dirname(out), `.${basename(out)}-`)))
+  const previous = `${work}-anterior`
   try {
     const assets = join(work, 'assets')
     if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), assets, { recursive: true, filter: (path) => !basename(path).startsWith('.') })
@@ -160,10 +161,14 @@ export async function buildTheme(options: { root: string; out: string }): Promis
     writeFileSync(join(work, 'contract.json'), JSON.stringify(theme))
     writeFileSync(join(work, 'schema.json'), `${JSON.stringify(configSchema(theme as unknown as Theme), null, 2)}\n`)
     writeFileSync(join(work, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
-    rmSync(out, { recursive: true, force: true })
-    cpSync(work, out, { recursive: true })
+    if (existsSync(out)) renameSync(out, previous)
+    renameSync(work, out)
     return manifest
+  } catch (error) {
+    if (existsSync(previous) && !existsSync(out)) renameSync(previous, out)
+    throw error
   } finally {
     rmSync(work, { recursive: true, force: true })
+    rmSync(previous, { recursive: true, force: true })
   }
 }

@@ -63,8 +63,9 @@ e recria a pasta de saída com:
   `manifest.json`.
 
 A pasta de saída tem de estar vazia ou ser a saída de outro build, com o `manifest.json` dele, e não
-pode ser a pasta do tema nem ficar acima dela. O build monta tudo numa pasta temporária e só troca a
-saída no fim: um build que falha deixa a anterior como estava.
+pode ser a pasta do tema nem ficar acima dela. O build monta tudo numa pasta temporária ao lado da
+saída e só troca as duas no fim, por renomeação: um build que falha, inclusive na troca, deixa a
+anterior como estava.
 
 O tema só importa os próprios arquivos e os pacotes do ambiente: `react`, `react-dom`,
 `@yampi/store-components` e o núcleo. Eles vêm de onde o núcleo está instalado, nas versões que a
