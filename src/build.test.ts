@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { after, test } from 'node:test'
@@ -124,4 +124,15 @@ test('um build que falha deixa a saída anterior como estava, e o seguinte a rec
   assert.deepEqual(readdirSync(dirname(out)), ['dist'])
   await buildTheme({ root: theme('falha'), out })
   assert.deepEqual(readdirSync(dirname(out)), ['dist'])
+})
+
+test('uma pasta só de leitura no public/ não faz falhar o build seguinte, que já trocou a saída', async () => {
+  const root = theme('leitura', (files) => (files['public/vendor/logo.svg'] = '<svg/>'))
+  chmodSync(join(root, 'public/vendor'), 0o555)
+  const out = join(temp, 'saida-leitura', 'dist')
+  await buildTheme({ root, out })
+  await buildTheme({ root, out })
+  assert.equal(readFileSync(join(out, 'assets/vendor/logo.svg'), 'utf8'), '<svg/>')
+  for (const name of readdirSync(dirname(out))) chmodSync(join(dirname(out), name, 'assets/vendor'), 0o755)
+  chmodSync(join(root, 'public/vendor'), 0o755)
 })
