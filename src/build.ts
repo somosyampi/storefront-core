@@ -94,7 +94,8 @@ function islands(root: string, files: Map<string, string[]>): Plugin {
             `import * as original from ${original}`,
             `import { island, provider } from ${wrappers}`,
             `export * from ${original}`,
-            ...names.filter((name) => /^[A-Z]/.test(name)).map((name) => `export const ${name} = ${wrap(name)}`),
+            `const component = (value) => typeof value === 'function' || ['react.memo', 'react.forward_ref', 'react.lazy'].includes(value?.$$typeof?.description)`,
+            ...names.filter((name) => /^[A-Z]/.test(name)).map((name) => `export const ${name} = component(original.${name}) ? ${wrap(name)} : original.${name}`),
           ].join('\n'),
         }
       })

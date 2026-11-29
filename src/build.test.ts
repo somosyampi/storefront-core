@@ -22,11 +22,11 @@ function theme(name: string, change: (files: Record<string, string>) => void = (
     ...json(Object.entries(sections), (type) => `sections/${type}/schema.json`),
     ...json(Object.entries(templates), (page) => `templates/${page}.json`),
     ...json(Object.entries(presets ?? {}), (preset) => `config/presets/${preset}.json`),
-    ['src/buy.tsx', "'use client'\nexport const Buy = ({ label }: { label: string }) => `<button>${label}</button>`\nexport const BagProvider = () => 'sacola'\nexport const useBag = () => 0\n"],
+    ['src/buy.tsx', "'use client'\nexport const Buy = ({ label }: { label: string }) => `<button>${label}</button>`\nexport const BagProvider = () => 'sacola'\nexport const useBag = () => 0\nexport const LIMIT = 3\nexport const Memo = { $$typeof: Symbol.for('react.memo') }\n"],
     ['src/island.tsx', 'export const island = (name: string, Component: (props: any) => string) => (props: any) => `<yampi-island data-c="${name}">${Component(props)}</yampi-island>`\nexport const provider = (Component: () => string) => () => `<raiz>${Component()}</raiz>`\n'],
     ['src/menu.tsx', "'use client'\nexport const Menu = () => '<nav></nav>'\n"],
     ['src/client.tsx', "import { Buy } from './buy'\nconsole.log(Buy)\n"],
-    ['src/index.tsx', "import { MODEL_VERSION } from '@yampi/storefront-core/model'\nimport { BagProvider, Buy, useBag } from './buy'\nimport { Menu } from './menu'\ndeclare const __CLIENT_SCRIPT__: string\nexport default { fetch: () => new Response([Buy({ label: 'Comprar' }), BagProvider(), useBag(), Menu(), MODEL_VERSION, __CLIENT_SCRIPT__].join('|')) }\n"],
+    ['src/index.tsx', "import { MODEL_VERSION } from '@yampi/storefront-core/model'\nimport { BagProvider, Buy, LIMIT, Memo, useBag } from './buy'\nimport { Menu } from './menu'\ndeclare const __CLIENT_SCRIPT__: string\nexport default { fetch: () => new Response([Buy({ label: 'Comprar' }), BagProvider(), useBag(), LIMIT, typeof Memo, Menu(), MODEL_VERSION, __CLIENT_SCRIPT__].join('|')) }\n"],
     ['public/logo.svg', '<svg/>'],
   ])
   change(files)
@@ -52,10 +52,12 @@ test('o build gera o Worker, os assets, o contrato, o schema e o manifesto do te
   assert.equal(read('assets/logo.svg'), '<svg/>')
 
   const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
-  const [buy, bag, hook, menu, model, script] = (await (await worker.fetch()).text()).split('|')
+  const [buy, bag, hook, limit, memo, menu, model, script] = (await (await worker.fetch()).text()).split('|')
   assert.equal(buy, '<yampi-island data-c="Buy"><button>Comprar</button></yampi-island>')
   assert.equal(bag, '<raiz>sacola</raiz>')
   assert.equal(hook, '0')
+  assert.equal(limit, '3')
+  assert.equal(memo, 'function')
   assert.equal(menu, '<nav></nav>')
   assert.equal(model, String(MODEL_VERSION))
   assert.match(script, /^\/_yampi\/tema\/js\/client\.\w+\.js$/)

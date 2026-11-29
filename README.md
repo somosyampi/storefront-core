@@ -67,7 +67,9 @@ O tema só importa os próprios arquivos e os pacotes do ambiente: `react`, `rea
 plataforma escolhe, e qualquer outro import faz o build falhar. Cada `next/*` que o store-components
 importa sai de `src/shims/` do tema. As ilhas são os arquivos `'use client'` que o `src/client.tsx`
 importa: no Worker, cada componente que eles exportam sai embrulhado pelo `island` de
-`src/island.tsx`, e o que termina em `Provider`, pelo `provider`.
+`src/island.tsx`, e o que termina em `Provider`, pelo `provider`. Componente é o export com
+inicial maiúscula que é função, `memo`, `forwardRef` ou `lazy`; o resto, como uma constante, sai
+como está.
 
 O script da plataforma no navegador é do núcleo, não do tema. A plataforma o injeta em toda
 página, menos na prévia, com a configuração da loja (`PixelConfig`) embutida como JSON com o `<`
