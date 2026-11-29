@@ -77,6 +77,12 @@ test('o build registra as seções que têm index.tsx, e a que só tem schema.js
   assert.equal(await (await worker.fetch()).text(), 'hero|<hero data-id="h1">1true</hero>')
 })
 
+test('o build recusa export default numa ilha, que o src/client.tsx registra pelo nome', async () => {
+  const root = theme('padrao', (files) => (files['src/buy.tsx'] += 'export default Buy\n'))
+  await assert.rejects(buildTheme({ root, out: join(temp, 'saida-padrao') }), /^Error: src\/buy\.tsx tem export default: exporte o componente da ilha pelo nome/)
+  assert.ok(!existsSync(join(temp, 'saida-padrao')))
+})
+
 test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema', async () => {
   writeFileSync(join(temp, 'fora.ts'), 'export {}\n')
   const cases: [string, string, RegExp][] = [

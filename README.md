@@ -74,7 +74,8 @@ importa sai de `src/shims/` do tema. As ilhas são os arquivos `'use client'` qu
 importa: no Worker, cada componente que eles exportam sai embrulhado pelo `island` de
 `src/island.tsx`, e o que termina em `Provider`, pelo `provider`. Componente é o export com
 inicial maiúscula que é função, `memo`, `forwardRef` ou `lazy`; o resto, como uma constante, sai
-como está.
+como está. A ilha exporta os componentes pelo nome, que é como o `src/client.tsx` os registra: um
+`export default` num desses arquivos faz o build falhar.
 
 O HTML de uma seção pode ficar na pasta dela, em `sections/<nome>/index.tsx`, ao lado do
 `schema.json`, com o componente como exportação padrão. O build registra essas seções, e o tema as lê

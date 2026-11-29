@@ -156,6 +156,8 @@ export async function buildTheme(options: { root: string; out: string }): Promis
     const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external || input.path.startsWith('sections:') ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
     const scan = imported.length ? await build({ entryPoints: imported, write: false, metafile: true, outdir: work, absWorkingDir: root, logLevel: 'silent' }) : undefined
     const files = new Map(Object.values(scan?.metafile.outputs ?? {}).map((output) => [resolve(root, output.entryPoint!), output.exports]))
+    const unnamed = [...files].find(([, names]) => names.includes('default'))?.[0]
+    if (unnamed) throw new Error(`${relative(root, unnamed)} tem export default: exporte o componente da ilha pelo nome, que é como o src/client.tsx a registra`)
 
     await build({
       ...common,
