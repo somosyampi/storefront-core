@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative } from 'node:path'
 import { after, test } from 'node:test'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { buildTheme } from './build.ts'
 import { eleganzio } from './fixtures.test.ts'
 import { MODEL_VERSION } from './model.ts'
@@ -68,11 +68,17 @@ test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema',
     ['pacote', "import 'lodash'", /o tema importa lodash, que não está no ambiente do build/],
     ['fora', "import '../../fora.ts'", /\.\.\/\.\.\/fora\.ts fica fora da pasta do tema/],
     ['node', "import 'node:fs'", /o tema importa node:fs/],
+    ['shim', "import 'next/../../../fora'", /next\/\.\.\/\.\.\/\.\.\/fora fica fora da pasta do tema/],
+    ['nucleo', `import '@yampi/storefront-core/${relative(dirname(fileURLToPath(import.meta.url)), join(temp, 'fora'))}'`, /o núcleo não exporta/],
   ]
   for (const [name, line, error] of cases) {
     const root = theme(name, (files) => (files['src/index.tsx'] = `${line}\n${files['src/index.tsx']}`))
     await assert.rejects(buildTheme({ root, out: join(temp, `saida-${name}`) }), error, name)
   }
+  const linked = theme('link', (files) => (files['src/index.tsx'] = `import 'next/fora'\n${files['src/index.tsx']}`))
+  mkdirSync(join(linked, 'src/shims'))
+  symlinkSync(join(temp, 'fora.ts'), join(linked, 'src/shims/fora.ts'))
+  await assert.rejects(buildTheme({ root: linked, out: join(temp, 'saida-link') }), /next\/fora fica fora da pasta do tema/)
 })
 
 test('o build para quando o tema não passa no validador e não apaga uma pasta que não é a saída de um build', async () => {

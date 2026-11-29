@@ -57,7 +57,8 @@ function environment(root: string): Plugin {
         if (args.path.startsWith('next/')) {
           const name = args.path.slice('next/'.length)
           const shim = ['.tsx', '.ts'].map((extension) => join(root, 'src/shims', name + extension)).find((path) => existsSync(path))
-          return shim ? { path: shim } : { errors: [{ text: `falta src/shims/${name}.tsx, que troca o ${args.path} do store-components` }] }
+          if (!shim) return { errors: [{ text: `falta src/shims/${name}.tsx, que troca o ${args.path} do store-components` }] }
+          return inside(root, realpathSync(shim)) ? { path: shim } : { errors: [{ text: `${args.path} fica fora da pasta do tema` }] }
         }
         if (!inside(root, args.importer)) return undefined
         if (/^[./]/.test(args.path)) {
@@ -67,7 +68,7 @@ function environment(root: string): Plugin {
         const name = packageName(args.path)
         if (name === '@yampi/storefront-core') {
           const file = join(CORE, 'src', `${args.path.slice(name.length + 1)}.ts`)
-          return existsSync(file) ? { path: file } : { errors: [{ text: `o núcleo não exporta ${args.path}` }] }
+          return inside(join(CORE, 'src'), file) && existsSync(file) ? { path: file } : { errors: [{ text: `o núcleo não exporta ${args.path}` }] }
         }
         if (!PACKAGES.includes(name)) return { errors: [{ text: `o tema importa ${args.path}, que não está no ambiente do build: só ${PACKAGES.join(', ')} e os arquivos do próprio tema` }] }
         const found = await build.resolve(args.path, { kind: args.kind, resolveDir: ENVIRONMENT, pluginData: OWN })
