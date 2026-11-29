@@ -20,6 +20,14 @@ const OWN = Symbol('own')
 
 const inside = (root: string, path: string) => path.startsWith(root + sep) && !path.slice(root.length).split(sep).includes('node_modules')
 const packageName = (path: string) => path.split('/').slice(0, path.startsWith('@') ? 2 : 1).join('/')
+const built = (dir: string) => {
+  try {
+    const { core, compatibility_date } = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'))
+    return typeof core === 'string' && typeof compatibility_date === 'string'
+  } catch {
+    return false
+  }
+}
 const slug = (name: string) =>
   name
     .normalize('NFD')
@@ -112,7 +120,8 @@ export async function buildTheme(options: { root: string; out: string }): Promis
   const manifest: BuildManifest = { theme: slug(theme.manifest.name), version: theme.manifest.version, core: CORE_VERSION, compatibility_date: COMPATIBILITY_DATE }
   if (!manifest.theme) throw new Error('theme.json name: o nome do tema precisa de letras ou números, que dão nome ao Worker')
 
-  if (existsSync(out) && readdirSync(out).length > 0 && !existsSync(join(out, 'manifest.json'))) throw new Error(`${out} tem outros arquivos e não é a saída de um build`)
+  if (relative(existsSync(out) ? realpathSync(out) : out, root).split(sep)[0] !== '..') throw new Error(`${out} é a pasta do tema ou fica acima dela`)
+  if (existsSync(out) && readdirSync(out).length > 0 && !built(out)) throw new Error(`${out} tem outros arquivos e não é a saída de um build`)
   rmSync(out, { recursive: true, force: true })
   const assets = join(out, 'assets')
   if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), assets, { recursive: true, filter: (path) => !basename(path).startsWith('.') })

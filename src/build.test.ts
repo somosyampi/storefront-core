@@ -83,10 +83,20 @@ test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema',
   await assert.rejects(buildTheme({ root: linked, out: join(temp, 'saida-link') }), /next\/fora fica fora da pasta do tema/)
 })
 
-test('o build para quando o tema não passa no validador e não apaga uma pasta que não é a saída de um build', async () => {
+test('o build para quando o tema não passa no validador e só recria a saída de outro build', async () => {
   const root = theme('invalido', (files) => delete files['templates/home.json'])
   await assert.rejects(buildTheme({ root, out: join(temp, 'saida-invalido') }), /templates\/home\.json : falta o modelo desta página/)
-  const valid = theme('valido')
-  await assert.rejects(buildTheme({ root: valid, out: valid }), /não é a saída de um build/)
+  const valid = theme('valido', (files) => (files['manifest.json'] = JSON.stringify({ core: '0.0.0', compatibility_date: '2026-09-01' })))
+  await assert.rejects(buildTheme({ root: valid, out: valid }), /é a pasta do tema ou fica acima dela/)
+  const other = join(temp, 'outra')
+  mkdirSync(other)
+  writeFileSync(join(other, 'manifest.json'), '{}')
+  writeFileSync(join(other, 'notas.txt'), 'notas')
+  await assert.rejects(buildTheme({ root: valid, out: other }), /não é a saída de um build/)
   assert.ok(existsSync(join(valid, 'theme.json')))
+  assert.ok(existsSync(join(other, 'notas.txt')))
+  const out = join(temp, 'saida-valido')
+  await buildTheme({ root: valid, out })
+  await buildTheme({ root: valid, out })
+  assert.ok(existsSync(join(out, 'worker.js')))
 })

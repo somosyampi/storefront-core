@@ -62,6 +62,9 @@ e recria a pasta de saída com:
 - `contract.json`, `schema.json` (o `configSchema` do contrato, o arquivo que a API usa) e
   `manifest.json`.
 
+A pasta de saída tem de estar vazia ou ser a saída de outro build, com o `manifest.json` dele, e não
+pode ser a pasta do tema nem ficar acima dela.
+
 O tema só importa os próprios arquivos e os pacotes do ambiente: `react`, `react-dom`,
 `@yampi/store-components` e o núcleo. Eles vêm de onde o núcleo está instalado, nas versões que a
 plataforma escolhe, e qualquer outro import faz o build falhar. Cada `next/*` que o store-components
