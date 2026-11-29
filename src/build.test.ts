@@ -62,6 +62,17 @@ test('o build gera o Worker, os assets, o contrato, o schema e o manifesto do te
   assert.ok(existsSync(join(out, 'assets', script.slice('/_yampi/tema/'.length))))
 })
 
+test('o build registra as seções que têm index.tsx, e a que só tem schema.json segue valendo', async () => {
+  const root = theme('secoes', (files) => {
+    files['sections/hero/index.tsx'] = "import type { SectionProps } from '@yampi/storefront-core/sections'\nexport default ({ id, settings, preview }: SectionProps<{ banners: number[] }>) => `<hero data-id=\"${id}\">${settings.banners.length}${preview}</hero>`\n"
+    files['src/index.tsx'] = "import { sections } from '@yampi/storefront-core/sections'\nexport default { fetch: () => new Response([Object.keys(sections).join(), sections.hero({ id: 'h1', settings: { banners: [7] }, store: {} as never, model: {} as never, preview: true })].join('|')) }\n"
+  })
+  const out = join(temp, 'saida-secoes')
+  await buildTheme({ root, out })
+  const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
+  assert.equal(await (await worker.fetch()).text(), 'hero|<hero data-id="h1">1true</hero>')
+})
+
 test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema', async () => {
   writeFileSync(join(temp, 'fora.ts'), 'export {}\n')
   const cases: [string, string, RegExp][] = [

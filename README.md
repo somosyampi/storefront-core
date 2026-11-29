@@ -69,6 +69,12 @@ importa sai de `src/shims/` do tema. As ilhas são os arquivos `'use client'` qu
 importa: no Worker, cada componente que eles exportam sai embrulhado pelo `island` de
 `src/island.tsx`, e o que termina em `Provider`, pelo `provider`.
 
+O HTML de uma seção pode ficar na pasta dela, em `sections/<nome>/index.tsx`, ao lado do
+`schema.json`, com o componente como exportação padrão. O build registra essas seções, e o tema as lê
+de `@yampi/storefront-core/sections`: `sections` leva do tipo da seção ao componente, e
+`SectionProps` é o tipo das props dele (`id`, `settings`, `store`, `model` e `preview`). Uma seção
+sem `index.tsx` continua valendo, e o tema a desenha como antes.
+
 O script da plataforma no navegador é do núcleo, não do tema. A plataforma o injeta em toda
 página, menos na prévia, com a configuração da loja (`PixelConfig`) embutida como JSON com o `<`
 escapado em sequência Unicode, porque ela leva nomes de produto e o termo buscado. Ele faz três

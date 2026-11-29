@@ -65,6 +65,7 @@ function environment(root: string): Plugin {
           return found.errors.length || inside(root, found.path) ? found : { errors: [{ text: `${args.path} fica fora da pasta do tema` }] }
         }
         const name = packageName(args.path)
+        if (args.path === '@yampi/storefront-core/sections') return { path: join(root, 'sections'), namespace: 'sections' }
         if (name === '@yampi/storefront-core') {
           const file = join(CORE, 'src', `${args.path.slice(name.length + 1)}.ts`)
           return existsSync(file) ? { path: file } : { errors: [{ text: `o núcleo não exporta ${args.path}` }] }
@@ -73,8 +74,17 @@ function environment(root: string): Plugin {
         const found = await build.resolve(args.path, { kind: args.kind, resolveDir: ENVIRONMENT, pluginData: OWN })
         return found.errors.length ? { errors: [{ text: `o ambiente do build não tem ${args.path}` }] } : found
       })
+      build.onLoad({ filter: /.*/, namespace: 'sections' }, ({ path }) => ({ resolveDir: root, contents: registry(path) }))
     },
   }
+}
+
+function registry(dir: string) {
+  const names = existsSync(dir) ? readdirSync(dir).filter((name) => existsSync(join(dir, name, 'index.tsx'))).sort() : []
+  return [
+    ...names.map((name, index) => `import section${index} from ${JSON.stringify(join(dir, name, 'index.tsx'))}`),
+    `export const sections = { ${names.map((name, index) => `${JSON.stringify(name)}: section${index}`).join(', ')} }`,
+  ].join('\n')
 }
 
 function islands(root: string, files: Map<string, string[]>): Plugin {
