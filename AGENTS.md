@@ -26,6 +26,8 @@ arquivo, como trabalhar nele.
   validador.
 - `src/build.ts` e `bin/storefront-core-build.js`: o build do tema, no Node: o Worker, as ilhas, o
   contrato, o schema e o manifesto.
+- `src/sections.ts`: as props de uma seção e o registro das seções, que o build troca pelo de
+  `sections/*/index.tsx` do tema.
 - `src/fixtures.test.ts`: o tema e a loja de exemplo dos testes.
 - `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 

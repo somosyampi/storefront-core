@@ -57,7 +57,7 @@ function readTheme(root: string) {
   return { manifest: read('theme.json'), settings: read('config/settings_schema.json'), sections: each('sections', '/schema.json'), templates: each('templates'), groups: each('groups'), presets: each('config/presets') }
 }
 
-function environment(root: string): Plugin {
+function environment(root: string, types: string[]): Plugin {
   return {
     name: 'environment',
     setup(build) {
@@ -75,6 +75,7 @@ function environment(root: string): Plugin {
           return found.errors.length || inside(root, found.path) ? found : { errors: [{ text: `${args.path} fica fora da pasta do tema` }] }
         }
         const name = packageName(args.path)
+        if (args.path === '@yampi/storefront-core/sections') return { path: join(root, 'sections'), namespace: 'sections' }
         if (name === '@yampi/storefront-core') {
           const file = join(CORE, 'src', `${args.path.slice(name.length + 1)}.ts`)
           return inside(join(CORE, 'src'), file) && existsSync(file) ? { path: file } : { errors: [{ text: `o núcleo não exporta ${args.path}` }] }
@@ -83,8 +84,17 @@ function environment(root: string): Plugin {
         const found = await build.resolve(args.path, { kind: args.kind, resolveDir: ENVIRONMENT, pluginData: OWN })
         return found.errors.length ? { errors: [{ text: `o ambiente do build não tem ${args.path}` }] } : found
       })
+      build.onLoad({ filter: /.*/, namespace: 'sections' }, ({ path }) => ({ resolveDir: root, contents: registry(path, types) }))
     },
   }
+}
+
+function registry(dir: string, types: string[]) {
+  const names = types.filter((type) => existsSync(join(dir, type, 'index.tsx')))
+  return [
+    ...names.map((name, index) => `import section${index} from ${JSON.stringify(join(dir, name, 'index.tsx'))}`),
+    `export const sections = { ${names.map((name, index) => `${JSON.stringify(name)}: section${index}`).join(', ')} }`,
+  ].join('\n')
 }
 
 function islands(root: string, files: Map<string, string[]>): Plugin {
@@ -140,10 +150,10 @@ export async function buildTheme(options: { root: string; out: string }): Promis
   try {
     const assets = join(work, 'assets')
     if (existsSync(join(root, 'public'))) cpSync(join(root, 'public'), assets, { recursive: true, filter: (path) => !basename(path).startsWith('.') })
-    const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root)] })
+    const client = await build({ ...common, entryPoints: ['src/client.tsx'], platform: 'browser', outdir: join(assets, 'js'), entryNames: '[name].[hash]', metafile: true, plugins: [environment(root, Object.keys(theme.sections))] })
     const script = resolve(root, Object.keys(client.metafile.outputs).find((file) => file.endsWith('.js'))!)
 
-    const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
+    const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external || input.path.startsWith('sections:') ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
     const scan = imported.length ? await build({ entryPoints: imported, write: false, metafile: true, outdir: work, absWorkingDir: root, logLevel: 'silent' }) : undefined
     const files = new Map(Object.values(scan?.metafile.outputs ?? {}).map((output) => [resolve(root, output.entryPoint!), output.exports]))
     const unnamed = [...files].find(([, names]) => names.includes('default'))?.[0]
@@ -158,7 +168,7 @@ export async function buildTheme(options: { root: string; out: string }): Promis
       loader: { '.css': 'text' },
       define: { ...common.define, __CLIENT_SCRIPT__: JSON.stringify(ASSETS + relative(assets, script).split(sep).join('/')) },
       outfile: join(work, 'worker.js'),
-      plugins: [environment(root), islands(root, files)],
+      plugins: [environment(root, Object.keys(theme.sections)), islands(root, files)],
     })
 
     writeFileSync(join(work, 'contract.json'), JSON.stringify(theme))

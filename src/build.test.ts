@@ -64,6 +64,19 @@ test('o build gera o Worker, os assets, o contrato, o schema e o manifesto do te
   assert.ok(existsSync(join(out, 'assets', script.slice('/_yampi/tema/'.length))))
 })
 
+test('o build registra as seções que têm index.tsx, e a que só tem schema.json segue valendo', async () => {
+  const root = theme('secoes', (files) => {
+    files['sections/hero/index.tsx'] = "import type { SectionProps } from '@yampi/storefront-core/sections'\nexport default ({ id, settings, preview }: SectionProps<{ banners: number[] }>) => `<hero data-id=\"${id}\">${settings.banners.length}${preview}</hero>`\n"
+    files['sections/.rascunho/index.tsx'] = "import './nada'\nexport default () => ''\n"
+    files['src/index.tsx'] = "import { sections } from '@yampi/storefront-core/sections'\nexport default { fetch: () => new Response([Object.keys(sections).join(), sections.hero({ id: 'h1', settings: { banners: [7] }, store: {} as never, model: {} as never, preview: true })].join('|')) }\n"
+    files['src/client.tsx'] = "import { sections } from '@yampi/storefront-core/sections'\nconsole.log(sections)\n"
+  })
+  const out = join(temp, 'saida-secoes')
+  await buildTheme({ root, out })
+  const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
+  assert.equal(await (await worker.fetch()).text(), 'hero|<hero data-id="h1">1true</hero>')
+})
+
 test('o build recusa export default numa ilha, que o src/client.tsx registra pelo nome', async () => {
   const root = theme('padrao', (files) => (files['src/buy.tsx'] += 'export default Buy\n'))
   await assert.rejects(buildTheme({ root, out: join(temp, 'saida-padrao') }), /^Error: src\/buy\.tsx tem export default: exporte o componente da ilha pelo nome/)

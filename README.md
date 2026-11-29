@@ -77,6 +77,12 @@ inicial maiúscula que é função, `memo`, `forwardRef` ou `lazy`; o resto, com
 como está. A ilha exporta os componentes pelo nome, que é como o `src/client.tsx` os registra: um
 `export default` num desses arquivos faz o build falhar.
 
+O HTML de uma seção pode ficar na pasta dela, em `sections/<nome>/index.tsx`, ao lado do
+`schema.json`, com o componente como exportação padrão. O build registra essas seções, e o tema as lê
+de `@yampi/storefront-core/sections`: `sections` leva do tipo da seção ao componente, e
+`SectionProps` é o tipo das props dele (`id`, `settings`, `store`, `model` e `preview`). Uma seção
+sem `index.tsx` continua valendo, e o tema a desenha como antes.
+
 O script da plataforma no navegador é do núcleo, não do tema. A plataforma o injeta em toda
 página, menos na prévia, com a configuração da loja (`PixelConfig`) embutida como JSON com o `<`
 escapado em sequência Unicode, porque ela leva nomes de produto e o termo buscado. Ele faz três
