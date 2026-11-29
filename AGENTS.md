@@ -55,8 +55,10 @@ arquivo, como trabalhar nele.
 9. **A montagem não derruba a página.** Valor que o tema não aceita volta ao padrão; seção, id ou
    dado que não vale sai da página.
 10. **O `configSchema` acompanha o validador.** A API confere com ele, em PHP, o que o editor
-    grava: regra nova no validador entra também no schema, e a que o JSON Schema não exprime fica
-    para a API, no teste "o que o schema não cobre".
+    grava: regra nova no validador entra também no schema. Ficam fora dele, e a API as confere à
+    parte: id de seção repetido, a ordem das seções fixas, o tamanho total do texto rico e o passo
+    de um número quando é decimal ou não parte de um múltiplo do mínimo. O endereço de imagem é uma
+    aproximação, por expressão regular, do que o validador aceita.
 11. **O `yampi_cart_token` e o `yampi_session` são os mesmos no carrinho do store-components.** A
     sessão do Ana é o token do carrinho e, antes dele, o id em `yampi_session`, que o carrinho
     adota ao nascer.
