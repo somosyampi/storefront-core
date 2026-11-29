@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { after, test } from 'node:test'
@@ -75,7 +75,7 @@ test('a base dos arquivos vale para o script das ilhas, o CSS e os endereços qu
   })
   const sheet = (base: string) => Buffer.from(`@font-face{src:url(${base}fonts/b.woff2)}/* \xe9 */`, 'latin1')
   mkdirSync(join(root, 'public/vendor'))
-  writeFileSync(join(root, 'public/vendor/fontes.css'), sheet('/_yampi/tema/'))
+  writeFileSync(join(root, 'public/vendor/fontes.css'), sheet('/_yampi/tema/'), { mode: 0o444 })
   const cases: [string | undefined, string][] = [
     [undefined, '/_yampi/tema/'],
     ['/_yampi/tema/eleganzio-1-0-1/', '/_yampi/tema/eleganzio-1-0-1/'],
@@ -90,6 +90,7 @@ test('a base dos arquivos vale para o script das ilhas, o CSS e os endereços qu
     assert.match(script.slice(base.length), /^js\/client\.\w+\.js$/)
     assert.ok(readFileSync(join(out, 'assets', script.slice(base.length)), 'utf8').includes(`"${base}navegador.svg"`))
     assert.deepEqual(readFileSync(join(out, 'assets/vendor/fontes.css')), sheet(base))
+    assert.equal(statSync(join(out, 'assets/vendor/fontes.css')).mode & 0o777, 0o444)
     assert.equal(readFileSync(join(out, 'assets/fonts/b.woff2'), 'utf8'), 'wOF2 /_yampi/tema/')
   }
 })
