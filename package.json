@@ -1,6 +1,6 @@
 {
   "name": "@yampi/storefront-core",
-  "version": "0.13.5",
+  "version": "0.14.0",
   "description": "O núcleo das lojas da Yampi: rotas, modelos de página, cache e o kit para desenvolver temas.",
   "private": true,
   "type": "module",
@@ -11,7 +11,11 @@
   "exports": {
     "./*": "./src/*.ts"
   },
+  "bin": {
+    "storefront-core-build": "bin/storefront-core-build.js"
+  },
   "files": [
+    "bin",
     "src",
     "!src/*.test.ts"
   ],
@@ -20,7 +24,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@yampi/store-components": "github:somosyampi/store-components#v0.3.0"
+    "@yampi/store-components": "github:somosyampi/store-components#v0.3.0",
+    "esbuild": "0.28.2"
   },
   "devDependencies": {
     "@types/node": "^22",
