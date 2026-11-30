@@ -117,9 +117,15 @@ function environment(root: string, types: string[]): Plugin {
           const path = args.path.replace(/[?#].*$/s, '')
           const target = resolve(args.resolveDir, path)
           if (target !== root && !inside(root, target)) return { errors: [{ text: `${args.path} fica fora da pasta do tema` }] }
-          const file = [target, ...EXTENSIONS.map((extension) => target + extension), ...EXTENSIONS.map((extension) => join(target, `index${extension}`))].find((candidate) => inside(root, candidate) && statSync(candidate, { throwIfNoEntry: false })?.isFile())
-          const real = file && realpathSync(file)
-          return real && inside(root, real) ? { path: real, suffix: args.path.slice(path.length) } : { errors: [{ text: `a pasta do tema não tem ${args.path}` }] }
+          const missing = { errors: [{ text: `a pasta do tema não tem ${args.path}` }] }
+          // O fs do Node põe o caminho absoluto na mensagem de erros como ELOOP e ENAMETOOLONG.
+          try {
+            const file = [target, ...EXTENSIONS.map((extension) => target + extension), ...EXTENSIONS.map((extension) => join(target, `index${extension}`))].find((candidate) => inside(root, candidate) && statSync(candidate, { throwIfNoEntry: false })?.isFile())
+            const real = file && realpathSync(file)
+            return real && inside(root, real) ? { path: real, suffix: args.path.slice(path.length) } : missing
+          } catch {
+            return missing
+          }
         }
         const name = packageName(args.path)
         if (args.path === '@yampi/storefront-core/sections') return { path: join(root, 'sections'), namespace: 'sections' }

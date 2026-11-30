@@ -179,6 +179,15 @@ test('um import da pasta do tema acha o index dela, sem olhar os arquivos ao lad
   assert.equal(await (await worker.fetch()).text(), 'raiz')
 })
 
+test('um import que o sistema de arquivos recusa dá o erro do tema, sem o caminho absoluto', async () => {
+  const looped = theme('ciclo', (files) => (files['src/index.tsx'] = `import './ciclo'\n${files['src/index.tsx']}`))
+  symlinkSync('ciclo', join(looped, 'src/ciclo'))
+  await assert.rejects(buildTheme({ root: looped, out: join(temp, 'saida-ciclo') }), { message: 'src/index.tsx:1:8: a pasta do tema não tem ./ciclo' })
+  const long = `./${'a'.repeat(300)}`
+  const named = theme('nome-longo', (files) => (files['src/index.tsx'] = `import '${long}'\n${files['src/index.tsx']}`))
+  await assert.rejects(buildTheme({ root: named, out: join(temp, 'saida-nome-longo') }), { message: `src/index.tsx:1:8: a pasta do tema não tem ${long}` })
+})
+
 test('um erro mostra "…" no lugar do caminho de um arquivo de fora da pasta do tema', async () => {
   const exported = theme('fora-export', (files) => (files['src/index.tsx'] = `import { Nada } from '@yampi/storefront-core/model'\nconsole.log(Nada)\n${files['src/index.tsx']}`))
   await assert.rejects(buildTheme({ root: exported, out: join(temp, 'saida-fora-export') }), { message: 'src/index.tsx:1:10: No matching export in "…" for import "Nada"' })
