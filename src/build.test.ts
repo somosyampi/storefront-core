@@ -148,6 +148,48 @@ test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema',
   await assert.rejects(buildTheme({ root: linked, out: join(temp, 'saida-link') }), /next\/fora fica fora da pasta do tema/)
 })
 
+test('um JSON do tema que não abre aponta o arquivo, a linha e a coluna, contada em caracteres a partir de 1', async () => {
+  const root = theme('json-quebrado', (files) => (files['sections/hero/schema.json'] = '{\n  "name": "Seção de destaque",\n  "settings": [\n    { "id": "título", "label": "Título" },\n  ]\n}\n'))
+  await assert.rejects(buildTheme({ root, out: join(temp, 'saida-json-quebrado') }), { message: 'sections/hero/schema.json:4:42: JSON does not support trailing commas' })
+  const empty = theme('json-vazio', (files) => (files['theme.json'] = ''))
+  await assert.rejects(buildTheme({ root: empty, out: join(temp, 'saida-json-vazio') }), { message: 'theme.json:1:1: Unexpected end of file in JSON' })
+  const spaced = theme('json-espaco', (files) => (files['sections/hero/schema.json'] = '{\n  "name": "Seção\u00a0de destaque",\u2028  "settings": []\n}\n'))
+  await assert.rejects(buildTheme({ root: spaced, out: join(temp, 'saida-json-espaco') }), /^Error: sections\/hero\/schema\.json:2:31: /)
+  for (const digit of ['8', '9']) {
+    const escaped = theme(`json-escape-${digit}`, (files) => (files['theme.json'] = `{"name":"abc\\${digit}"}`))
+    await assert.rejects(buildTheme({ root: escaped, out: join(temp, `saida-json-escape-${digit}`) }), /^Error: theme\.json:1:14: /, digit)
+  }
+  const missing = theme('json-ausente', (files) => delete files['config/settings_schema.json'])
+  await assert.rejects(buildTheme({ root: missing, out: join(temp, 'saida-json-ausente') }), /^Error: config\/settings_schema\.json: ENOENT/)
+})
+
+test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a partir de 1', async () => {
+  const root = theme('sintaxe', (files) => (files['src/index.tsx'] += "export const aviso = 'ação' x\n"))
+  await assert.rejects(buildTheme({ root, out: join(temp, 'saida-sintaxe') }), { message: 'src/index.tsx:6:29: Expected ";" but found "x"' })
+  const based = theme('sintaxe-base', (files) => (files['src/index.tsx'] += "export const aviso = '/_yampi/tema/' x\n"))
+  for (const assetBase of ['/x/', '/_yampi/tema/eleganzio-1-0-1/']) {
+    await assert.rejects(buildTheme({ root: based, out: join(temp, 'saida-sintaxe-base'), assetBase }), { message: 'src/index.tsx:6:38: Expected ";" but found "x"' }, assetBase)
+  }
+  const untouched = theme('sintaxe-base-propria', (files) => (files['src/index.tsx'] += "export const aviso = '/x/' x\n"))
+  await assert.rejects(buildTheme({ root: untouched, out: join(temp, 'saida-sintaxe-propria'), assetBase: '/x/' }), { message: 'src/index.tsx:6:28: Expected ";" but found "x"' })
+  const mixed = theme('sintaxe-base-mista', (files) => (files['src/index.tsx'] += "export const a = '/x/' + '/_yampi/tema/' x\n"))
+  await assert.rejects(buildTheme({ root: mixed, out: join(temp, 'saida-sintaxe-mista'), assetBase: '/x/' }), { message: 'src/index.tsx:6:42: Expected ";" but found "x"' })
+  const suffixed = theme('sintaxe-base-sufixo', (files) => {
+    files['src/aviso.ts'] = "export const aviso = '/_yampi/tema/' x\n"
+    files['src/index.tsx'] = `import './aviso.ts?v=1'\n${files['src/index.tsx']}`
+  })
+  await assert.rejects(buildTheme({ root: suffixed, out: join(temp, 'saida-sintaxe-sufixo'), assetBase: '/x/' }), { message: 'src/aviso.ts?v=1:1:38: Expected ";" but found "x"' })
+  for (const [name, newline] of [['cr', '\r'], ['crlf', '\r\n'], ['ls', '\u2028']]) {
+    const ended = theme(`sintaxe-base-${name}`, (files) => (files['src/index.tsx'] = `${files['src/index.tsx']}export const aviso = '/_yampi/tema/' x\n`.replaceAll('\n', newline)))
+    await assert.rejects(buildTheme({ root: ended, out: join(temp, `saida-sintaxe-base-${name}`), assetBase: '/x/' }), { message: 'src/index.tsx:6:38: Expected ";" but found "x"' }, name)
+  }
+  const flags = theme('sintaxe-base-padrao', (files) => (files['src/index.tsx'] += 'export const re = /_yampi/tema/\n'))
+  await assert.rejects(buildTheme({ root: flags, out: join(temp, 'saida-sintaxe-base-padrao') }), { message: 'src/index.tsx:6:27: Syntax error "t"' })
+  await assert.rejects(buildTheme({ root: flags, out: join(temp, 'saida-sintaxe-base-dentro'), assetBase: '/a/b/' }), { message: 'src/index.tsx:6:19: Syntax error "b"' })
+  const island = theme('sintaxe-base-ilha', (files) => (files['src/buy.tsx'] += 'export const re = /_yampi/tema/\n'))
+  await assert.rejects(buildTheme({ root: island, out: join(temp, 'saida-sintaxe-base-ilha'), assetBase: '/x/' }), { message: 'src/buy.tsx:7:27: Syntax error "t"' })
+})
+
 test('o build para quando o tema não passa no validador e só recria a saída de outro build', async () => {
   const root = theme('invalido', (files) => delete files['templates/home.json'])
   await assert.rejects(buildTheme({ root, out: join(temp, 'saida-invalido') }), /templates\/home\.json : falta o modelo desta página/)
