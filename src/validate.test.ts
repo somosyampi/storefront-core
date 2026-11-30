@@ -30,21 +30,30 @@ test('o manifesto pede versão semântica, o modelo da plataforma e origens http
 })
 
 const image = { src: 'catalogo/inicio.webp', alt: 'Página inicial no computador' }
+const demo = 'https://demo.minha-loja.com.br'
 const listed = (catalog: unknown, files: Record<string, number> = { [image.src]: 1024 * 1024 }) => {
   const theme = eleganzio()
   return validateTheme({ ...theme, manifest: { ...theme.manifest, catalog }, public: files })
 }
 
-test('o catálogo leva só descrição, destaques e imagens, e só as imagens são obrigatórias', () => {
-  assert.deepEqual(listed({ description: 'd'.repeat(300), highlights: Array(8).fill('h'.repeat(80)), images: Array(8).fill({ ...image, alt: 'a'.repeat(120) }) }), [])
-  assert.deepEqual(listed({ images: [image] }), [])
+test('o catálogo leva só descrição, destaques, imagens e demonstração, e só as imagens e a demonstração são obrigatórias', () => {
+  assert.deepEqual(listed({ description: 'd'.repeat(300), highlights: Array(8).fill('h'.repeat(80)), images: Array(8).fill({ ...image, alt: 'a'.repeat(120) }), demo }), [])
+  assert.deepEqual(listed({ images: [image], demo }), [])
   has(listed([image]), 'theme.json', 'catalog', /esperava/)
-  has(listed({ images: [image], tags: ['moda'] }), 'theme.json', 'catalog.tags', /não usa/)
-  for (const catalog of [{ description: 'Moda feita à mão' }, { images: [] }, { images: Array(9).fill(image) }]) has(listed(catalog), 'theme.json', 'catalog.images', /de 1 a 8/)
+  has(listed({ images: [image], demo, tags: ['moda'] }), 'theme.json', 'catalog.tags', /não usa/)
+  for (const catalog of [{ description: 'Moda feita à mão', demo }, { images: [], demo }, { images: Array(9).fill(image), demo }]) has(listed(catalog), 'theme.json', 'catalog.images', /de 1 a 8/)
+  has(listed({ images: [image] }), 'theme.json', 'catalog.demo', /loja de demonstração/)
+})
+
+test('a demonstração do catálogo é um endereço https de domínio, sem porta, usuário nem IP', () => {
+  for (const url of [demo, 'https://minha-loja.com.br/colecao/verao?cor=azul', 'https://loja.com:443', 'https://xn--loj-8ma.com.br'])
+    assert.deepEqual(listed({ images: [image], demo: url }), [], url)
+  for (const url of ['http://minha-loja.com.br', 'https://minha-loja.com.br:8443', 'https://ana:senha@minha-loja.com.br', 'https://127.0.0.1', 'https://[::1]', 'https://localhost', 'https://loja', 'https://minha loja.com.br', 'https://%zz', '//minha-loja.com.br', `https://${'a'.repeat(190)}.com.br`, 42, null])
+    has(listed({ images: [image], demo: url }), 'theme.json', 'catalog.demo', /loja de demonstração/)
 })
 
 test('a descrição, os destaques e o texto alternativo do catálogo são texto puro, com teto', () => {
-  const text = (catalog: object) => listed({ images: [image], ...catalog })
+  const text = (catalog: object) => listed({ images: [image], demo, ...catalog })
   has(text({ description: '<p>Moda</p>' }), 'theme.json', 'catalog.description', /texto puro/)
   has(text({ description: 'd'.repeat(301) }), 'theme.json', 'catalog.description', /até 300 caracteres/)
   for (const highlights of ['Sacola', Array(9).fill('Sacola lateral')]) has(text({ highlights }), 'theme.json', 'catalog.highlights', /até 8/)
@@ -60,7 +69,7 @@ test('cada imagem do catálogo é { src, alt }, e o src é um arquivo de public/
   for (const src of ['/catalogo/inicio.webp', 'catalogo/../inicio.webp', 'catalogo\\inicio.webp', 'catalogo/inicio.gif', 'catalogo/inicio', 42])
     has(listed({ images: [{ ...image, src }] }, { [src]: 1 }), 'theme.json', 'catalog.images[0].src', /caminho de public\//)
   has(listed({ images: [image] }, { 'catalogo/fim.webp': 1 }), 'theme.json', 'catalog.images[0].src', /falta o arquivo public\/catalogo\/inicio\.webp/)
-  has(broken((theme) => (theme.manifest.catalog = { images: [image] })), 'theme.json', 'catalog.images[0].src', /falta o arquivo/)
+  has(broken((theme) => (theme.manifest.catalog = { images: [image], demo })), 'theme.json', 'catalog.images[0].src', /falta o arquivo/)
   has(listed({ images: [image] }, { [image.src]: 1024 * 1024 + 1 }), 'theme.json', 'catalog.images[0].src', /até 1 MB/)
 })
 

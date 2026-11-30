@@ -66,7 +66,7 @@ test('o build gera o Worker, os assets, o contrato, o schema e o manifesto do te
 })
 
 test('o catálogo vai no contrato, e o build confere as imagens dele no que vai do public/ para os assets', async () => {
-  const manifest = (src: string) => ({ ...eleganzio().manifest, catalog: { images: [{ src, alt: 'Página inicial' }] } })
+  const manifest = (src: string) => ({ ...eleganzio().manifest, catalog: { images: [{ src, alt: 'Página inicial' }], demo: 'https://demo.minha-loja.com.br' } })
   const root = theme('catalogo', (files) => {
     files['theme.json'] = JSON.stringify(manifest('catalogo/inicio.webp'))
     files['public/catalogo/inicio.webp'] = 'x'.repeat(1024 * 1024)

@@ -300,9 +300,20 @@ function checkSections(sections: Record<string, SectionSchema>, place: Place, va
   }
 }
 
+function isDemo(value: unknown) {
+  if (typeof value !== 'string' || value.length > 200 || !/^https:\/\/[^\s\\@]+$/.test(value)) return false
+  try {
+    const { hostname, port } = new URL(value)
+    return port === '' && /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(hostname)
+  } catch {
+    return false
+  }
+}
+
 function checkCatalog(catalog: unknown, files: Record<string, number>, report: Report) {
-  if (!isObject(catalog)) return report('catalog', 'esperava { "images": [...] }')
-  for (const key of unknownKeys(catalog, ['description', 'highlights', 'images'])) report(`catalog.${key}`, 'o catálogo não usa esta chave')
+  if (!isObject(catalog)) return report('catalog', 'esperava { "demo": ..., "images": [...] }')
+  for (const key of unknownKeys(catalog, ['description', 'highlights', 'images', 'demo'])) report(`catalog.${key}`, 'o catálogo não usa esta chave')
+  if (!isDemo(catalog.demo)) report('catalog.demo', 'esperava o endereço https da loja de demonstração, de até 200 caracteres, sem porta, usuário nem IP, como https://minha-loja.com.br')
   const text = (path: string, value: unknown, max: number) => {
     if (!isPlain(value)) report(path, PLAIN)
     else if (!fits(value as string, max)) report(path, `esperava um texto de até ${max} caracteres`)
