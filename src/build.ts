@@ -38,10 +38,11 @@ const slug = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
-const located = (error: unknown) => {
+const located = (error: unknown, base = ASSETS) => {
   const errors = (error as { errors?: Message[] }).errors
   if (!errors?.length) return undefined
-  return new Error(errors.map(({ text, location: at }) => (at ? `${at.file}:${at.line}:${Buffer.from(at.lineText).subarray(0, at.column).toString().length + 1}: ${text}` : text)).join('\n'))
+  const column = (lineText: string, bytes: number) => Buffer.from(lineText).subarray(0, bytes).toString().replaceAll(base, ASSETS).length + 1
+  return new Error(errors.map(({ text, location: at }) => (at ? `${at.file}:${at.line}:${column(at.lineText, at.column)}: ${text}` : text)).join('\n'))
 }
 
 function jsonProblem(text: string, sourcefile: string) {
@@ -224,7 +225,7 @@ export async function buildTheme(options: { root: string; out: string; assetBase
     return manifest
   } catch (error) {
     if (existsSync(previous) && !existsSync(out)) renameSync(previous, out)
-    throw located(error) ?? error
+    throw located(error, base) ?? error
   } finally {
     // ponytail: o que o rm não apaga (pasta só de leitura vinda do public/) sobra ao lado da saída, sem falhar o build; chmod antes, se acontecer.
     await rm(work, { recursive: true, force: true }).catch(() => {})

@@ -160,6 +160,10 @@ test('um JSON do tema que não abre aponta o arquivo, a linha e a coluna, contad
 test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a partir de 1', async () => {
   const root = theme('sintaxe', (files) => (files['src/index.tsx'] += "export const aviso = 'ação' x\n"))
   await assert.rejects(buildTheme({ root, out: join(temp, 'saida-sintaxe') }), { message: 'src/index.tsx:6:29: Expected ";" but found "x"' })
+  const based = theme('sintaxe-base', (files) => (files['src/index.tsx'] += "export const aviso = '/_yampi/tema/' x\n"))
+  for (const assetBase of ['/x/', '/_yampi/tema/eleganzio-1-0-1/']) {
+    await assert.rejects(buildTheme({ root: based, out: join(temp, 'saida-sintaxe-base'), assetBase }), { message: 'src/index.tsx:6:38: Expected ";" but found "x"' }, assetBase)
+  }
 })
 
 test('o build para quando o tema não passa no validador e só recria a saída de outro build', async () => {
