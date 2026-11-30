@@ -155,6 +155,10 @@ test('um JSON do tema que não abre aponta o arquivo, a linha e a coluna, contad
   await assert.rejects(buildTheme({ root: empty, out: join(temp, 'saida-json-vazio') }), { message: 'theme.json:1:1: Unexpected end of file in JSON' })
   const spaced = theme('json-espaco', (files) => (files['sections/hero/schema.json'] = '{\n  "name": "Seção\u00a0de destaque",\u2028  "settings": []\n}\n'))
   await assert.rejects(buildTheme({ root: spaced, out: join(temp, 'saida-json-espaco') }), /^Error: sections\/hero\/schema\.json:2:31: /)
+  for (const digit of ['8', '9']) {
+    const escaped = theme(`json-escape-${digit}`, (files) => (files['theme.json'] = `{"name":"abc\\${digit}"}`))
+    await assert.rejects(buildTheme({ root: escaped, out: join(temp, `saida-json-escape-${digit}`) }), /^Error: theme\.json:1:14: /, digit)
+  }
   const missing = theme('json-ausente', (files) => delete files['config/settings_schema.json'])
   await assert.rejects(buildTheme({ root: missing, out: join(temp, 'saida-json-ausente') }), /^Error: config\/settings_schema\.json: ENOENT/)
 })

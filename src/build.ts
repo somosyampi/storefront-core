@@ -64,7 +64,7 @@ function jsonProblem(text: string, sourcefile: string, message: string) {
     return located(error) ?? new Error(`${sourcefile}: ${message}`)
   }
   // O esbuild aceita fora das strings o espaço do JS, como BOM, U+00A0 e U+2028, e nelas \8 e \9; o JSON, não.
-  const lines = text.match(/^(?:"(?:[^"\\]|\\[^89])*"|[^"\s]|[\t\n\r ])*/)![0].split(NEWLINE)
+  const lines = text.match(/^(?:"(?:[^"\\]|\\[^89])*"|[^"\s]|[\t\n\r ])*(?:"(?:[^"\\]|\\[^89])*\\)?/)![0].split(NEWLINE)
   return new Error(`${sourcefile}:${lines.length}:${lines.at(-1)!.length + 1}: ${message}`)
 }
 
