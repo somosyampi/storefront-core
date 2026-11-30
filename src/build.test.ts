@@ -185,6 +185,7 @@ test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a p
   }
   const flags = theme('sintaxe-base-padrao', (files) => (files['src/index.tsx'] += 'export const re = /_yampi/tema/\n'))
   await assert.rejects(buildTheme({ root: flags, out: join(temp, 'saida-sintaxe-base-padrao') }), { message: 'src/index.tsx:6:27: Syntax error "t"' })
+  await assert.rejects(buildTheme({ root: flags, out: join(temp, 'saida-sintaxe-base-dentro'), assetBase: '/a/b/' }), { message: 'src/index.tsx:6:19: Syntax error "b"' })
   const island = theme('sintaxe-base-ilha', (files) => (files['src/buy.tsx'] += 'export const re = /_yampi/tema/\n'))
   await assert.rejects(buildTheme({ root: island, out: join(temp, 'saida-sintaxe-base-ilha'), assetBase: '/x/' }), { message: 'src/buy.tsx:7:27: Syntax error "t"' })
 })

@@ -49,6 +49,7 @@ const located = (error: unknown, swapped = new Map<string, string>(), base = ASS
     let at = 0
     for (let seen = 0; seen < chars && at < original.length; ) {
       const asset = original.startsWith(ASSETS, at)
+      if (asset && seen + base.length > chars) break
       at += asset ? ASSETS.length : 1
       seen += asset ? base.length : 1
     }
