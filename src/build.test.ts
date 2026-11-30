@@ -167,6 +167,18 @@ test('o build acha os arquivos do tema sem ler os package.json dele, que levaria
   await buildTheme({ root, out: join(temp, 'saida-package-json') })
 })
 
+test('um import da pasta do tema acha o index dela, sem olhar os arquivos ao lado da pasta', async () => {
+  const root = theme('raiz', (files) => {
+    files['index.ts'] = "export const RAIZ = 'raiz'\n"
+    files['src/index.tsx'] = "import { RAIZ } from '..'\nexport default { fetch: () => new Response(RAIZ) }\n"
+  })
+  writeFileSync(`${root}.tsx`, "export const RAIZ = 'vizinho'\n")
+  const out = join(temp, 'saida-raiz')
+  await buildTheme({ root, out })
+  const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
+  assert.equal(await (await worker.fetch()).text(), 'raiz')
+})
+
 test('um erro mostra "…" no lugar do caminho de um arquivo de fora da pasta do tema', async () => {
   const exported = theme('fora-export', (files) => (files['src/index.tsx'] = `import { Nada } from '@yampi/storefront-core/model'\nconsole.log(Nada)\n${files['src/index.tsx']}`))
   await assert.rejects(buildTheme({ root: exported, out: join(temp, 'saida-fora-export') }), { message: 'src/index.tsx:1:10: No matching export in "…" for import "Nada"' })

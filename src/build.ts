@@ -116,8 +116,8 @@ function environment(root: string, types: string[]): Plugin {
         if (/^[./]/.test(args.path)) {
           const path = args.path.replace(/[?#].*$/s, '')
           const target = resolve(args.resolveDir, path)
-          if (!inside(root, target)) return { errors: [{ text: `${args.path} fica fora da pasta do tema` }] }
-          const file = [target, ...EXTENSIONS.map((extension) => target + extension), ...EXTENSIONS.map((extension) => join(target, `index${extension}`))].find((candidate) => statSync(candidate, { throwIfNoEntry: false })?.isFile())
+          if (target !== root && !inside(root, target)) return { errors: [{ text: `${args.path} fica fora da pasta do tema` }] }
+          const file = [target, ...EXTENSIONS.map((extension) => target + extension), ...EXTENSIONS.map((extension) => join(target, `index${extension}`))].find((candidate) => inside(root, candidate) && statSync(candidate, { throwIfNoEntry: false })?.isFile())
           const real = file && realpathSync(file)
           return real && inside(root, real) ? { path: real, suffix: args.path.slice(path.length) } : { errors: [{ text: `a pasta do tema não tem ${args.path}` }] }
         }
