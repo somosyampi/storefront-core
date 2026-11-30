@@ -159,6 +159,7 @@ function assetBase(root: string, base: string, swapped: Map<string, string>): Pl
   return {
     name: 'asset-base',
     setup(build) {
+      if (base === ASSETS) return
       build.onLoad({ filter: /\.([cm]?[jt]sx?|css)$/ }, ({ path }) => {
         const contents = inside(root, path) ? readFileSync(path, 'utf8') : ''
         if (!contents.includes(ASSETS)) return undefined

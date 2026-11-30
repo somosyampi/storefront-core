@@ -172,6 +172,8 @@ test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a p
     const ended = theme(`sintaxe-base-${name}`, (files) => (files['src/index.tsx'] = `${files['src/index.tsx']}export const aviso = '/_yampi/tema/' x\n`.replaceAll('\n', newline)))
     await assert.rejects(buildTheme({ root: ended, out: join(temp, `saida-sintaxe-base-${name}`), assetBase: '/x/' }), { message: 'src/index.tsx:6:38: Expected ";" but found "x"' }, name)
   }
+  const flags = theme('sintaxe-base-padrao', (files) => (files['src/index.tsx'] += 'export const re = /_yampi/tema/\n'))
+  await assert.rejects(buildTheme({ root: flags, out: join(temp, 'saida-sintaxe-base-padrao') }), { message: 'src/index.tsx:6:27: Syntax error "t"' })
 })
 
 test('o build para quando o tema não passa no validador e só recria a saída de outro build', async () => {
