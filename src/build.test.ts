@@ -134,8 +134,10 @@ test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema',
   const cases: [string, string, RegExp][] = [
     ['pacote', "import 'lodash'", /o tema importa lodash, que não está no ambiente do build/],
     ['fora', "import '../../fora.ts'", /\.\.\/\.\.\/fora\.ts fica fora da pasta do tema/],
+    ['fora-nada', "import '../../nada.ts'", /\.\.\/\.\.\/nada\.ts fica fora da pasta do tema/],
     ['node', "import 'node:fs'", /o tema importa node:fs/],
     ['shim', "import 'next/../../../fora'", /next\/\.\.\/\.\.\/\.\.\/fora fica fora da pasta do tema/],
+    ['shim-nada', "import 'next/../../../nada'", /next\/\.\.\/\.\.\/\.\.\/nada fica fora da pasta do tema/],
     ['nucleo', `import '@yampi/storefront-core/${relative(dirname(fileURLToPath(import.meta.url)), join(temp, 'fora'))}'`, /o núcleo não exporta/],
   ]
   for (const [name, line, error] of cases) {
@@ -146,6 +148,51 @@ test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema',
   mkdirSync(join(linked, 'src/shims'))
   symlinkSync(join(temp, 'fora.ts'), join(linked, 'src/shims/fora.ts'))
   await assert.rejects(buildTheme({ root: linked, out: join(temp, 'saida-link') }), /next\/fora fica fora da pasta do tema/)
+})
+
+test('o build não lê o tsconfig.json nem o jsconfig.json do tema, que levariam o esbuild a arquivos de fora dele', async () => {
+  const root = theme('tsconfig', (files) => {
+    files['src/tsconfig.json'] = '{ "extends": "/etc/hosts" }'
+    files['jsconfig.json'] = '{ "extends": "/etc/hosts" }'
+  })
+  await buildTheme({ root, out: join(temp, 'saida-tsconfig') })
+})
+
+test('o build acha os arquivos do tema sem ler os package.json dele, que levariam o esbuild a arquivos de fora', async () => {
+  const hosts = `${'../'.repeat(30)}etc/hosts`
+  const root = theme('package-json', (files) => {
+    files['package.json'] = JSON.stringify({ browser: { './src/client.tsx': hosts, './src/buy.tsx': hosts } })
+    files['src/package.json'] = '{ quebrado'
+  })
+  await buildTheme({ root, out: join(temp, 'saida-package-json') })
+})
+
+test('um import da pasta do tema acha o index dela, sem olhar os arquivos ao lado da pasta', async () => {
+  const root = theme('raiz', (files) => {
+    files['index.ts'] = "export const RAIZ = 'raiz'\n"
+    files['src/index.tsx'] = "import { RAIZ } from '..'\nexport default { fetch: () => new Response(RAIZ) }\n"
+  })
+  writeFileSync(`${root}.tsx`, "export const RAIZ = 'vizinho'\n")
+  const out = join(temp, 'saida-raiz')
+  await buildTheme({ root, out })
+  const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
+  assert.equal(await (await worker.fetch()).text(), 'raiz')
+})
+
+test('um import que o sistema de arquivos recusa dá o erro do tema, sem o caminho absoluto', async () => {
+  const looped = theme('ciclo', (files) => (files['src/index.tsx'] = `import './ciclo'\n${files['src/index.tsx']}`))
+  symlinkSync('ciclo', join(looped, 'src/ciclo'))
+  await assert.rejects(buildTheme({ root: looped, out: join(temp, 'saida-ciclo') }), { message: 'src/index.tsx:1:8: a pasta do tema não tem ./ciclo' })
+  const long = `./${'a'.repeat(300)}`
+  const named = theme('nome-longo', (files) => (files['src/index.tsx'] = `import '${long}'\n${files['src/index.tsx']}`))
+  await assert.rejects(buildTheme({ root: named, out: join(temp, 'saida-nome-longo') }), { message: `src/index.tsx:1:8: a pasta do tema não tem ${long}` })
+})
+
+test('um erro mostra "…" no lugar do caminho de um arquivo de fora da pasta do tema', async () => {
+  const exported = theme('fora-export', (files) => (files['src/index.tsx'] = `import { Nada } from '@yampi/storefront-core/model'\nconsole.log(Nada)\n${files['src/index.tsx']}`))
+  await assert.rejects(buildTheme({ root: exported, out: join(temp, 'saida-fora-export') }), { message: 'src/index.tsx:1:10: No matching export in "…" for import "Nada"' })
+  const core = theme('fora-nucleo', (files) => (files['src/index.tsx'] = `import '@yampi/storefront-core/build'\n${files['src/index.tsx']}`))
+  await assert.rejects(buildTheme({ root: core, out: join(temp, 'saida-fora-nucleo') }), (error: Error) => /^…:\d+:\d+: /m.test(error.message) && !error.message.includes('../'))
 })
 
 test('um JSON do tema que não abre aponta o arquivo, a linha e a coluna, contada em caracteres a partir de 1', async () => {

@@ -42,7 +42,8 @@ O build lê do tema:
 Ele confere o contrato com o `validateTheme` e gera o `worker.js`, os `assets/`, o `contract.json`,
 o `schema.json` e o `manifest.json`, igual no desenvolvimento e no orquestrador. O tema só importa os
 próprios arquivos, o `react`, o `react-dom`, o `@yampi/store-components` e o núcleo, que vêm de onde
-o núcleo está instalado.
+o núcleo está instalado. O `package.json`, o `tsconfig.json` e o `jsconfig.json` do tema não valem no
+build: ele acha os arquivos do tema pelo caminho, com ou sem a extensão, ou pelo `index` da pasta.
 
 Com `--asset-base`, os endereços dos arquivos do tema saem nessa base, e não em `/_yampi/tema/`.
 
