@@ -134,8 +134,10 @@ test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema',
   const cases: [string, string, RegExp][] = [
     ['pacote', "import 'lodash'", /o tema importa lodash, que não está no ambiente do build/],
     ['fora', "import '../../fora.ts'", /\.\.\/\.\.\/fora\.ts fica fora da pasta do tema/],
+    ['fora-nada', "import '../../nada.ts'", /\.\.\/\.\.\/nada\.ts fica fora da pasta do tema/],
     ['node', "import 'node:fs'", /o tema importa node:fs/],
     ['shim', "import 'next/../../../fora'", /next\/\.\.\/\.\.\/\.\.\/fora fica fora da pasta do tema/],
+    ['shim-nada', "import 'next/../../../nada'", /next\/\.\.\/\.\.\/\.\.\/nada fica fora da pasta do tema/],
     ['nucleo', `import '@yampi/storefront-core/${relative(dirname(fileURLToPath(import.meta.url)), join(temp, 'fora'))}'`, /o núcleo não exporta/],
   ]
   for (const [name, line, error] of cases) {
@@ -154,6 +156,15 @@ test('o build não lê o tsconfig.json nem o jsconfig.json do tema, que levariam
     files['jsconfig.json'] = '{ "extends": "/etc/hosts" }'
   })
   await buildTheme({ root, out: join(temp, 'saida-tsconfig') })
+})
+
+test('o build acha os arquivos do tema sem ler os package.json dele, que levariam o esbuild a arquivos de fora', async () => {
+  const hosts = `${'../'.repeat(30)}etc/hosts`
+  const root = theme('package-json', (files) => {
+    files['package.json'] = JSON.stringify({ browser: { './src/client.tsx': hosts, './src/buy.tsx': hosts } })
+    files['src/package.json'] = '{ quebrado'
+  })
+  await buildTheme({ root, out: join(temp, 'saida-package-json') })
 })
 
 test('um JSON do tema que não abre aponta o arquivo, a linha e a coluna, contada em caracteres a partir de 1', async () => {

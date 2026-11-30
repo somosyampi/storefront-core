@@ -17,6 +17,7 @@ const CORE_VERSION: string = JSON.parse(readFileSync(join(CORE, 'package.json'),
 const COMPATIBILITY_DATE = '2026-09-01'
 const ASSETS = '/_yampi/tema/'
 const BASE = /^\/(?:(?!\.\.?\/)[\w.-]+\/)*$/
+const EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js', '.css', '.json']
 const LOADERS: Record<string, Loader> = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'jsx', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.css': 'css' }
 const CLIENT = /^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)*['"]use client['"]/
 const NEWLINE = /\r\n|[\r\n\u2028\u2029]/
@@ -103,14 +104,21 @@ function environment(root: string, types: string[]): Plugin {
         if (args.pluginData === OWN) return undefined
         if (args.path.startsWith('next/')) {
           const name = args.path.slice('next/'.length)
+          if (!inside(root, join(root, 'src/shims', name))) return { errors: [{ text: `${args.path} fica fora da pasta do tema` }] }
           const shim = ['.tsx', '.ts'].map((extension) => join(root, 'src/shims', name + extension)).find((path) => existsSync(path))
           if (!shim) return { errors: [{ text: `falta src/shims/${name}.tsx, que troca o ${args.path} do store-components` }] }
           return inside(root, realpathSync(shim)) ? { path: shim } : { errors: [{ text: `${args.path} fica fora da pasta do tema` }] }
         }
-        if (!inside(root, args.importer)) return undefined
+        if (!inside(root, args.kind === 'entry-point' ? resolve(args.resolveDir, args.path) : args.importer)) return undefined
+        // O resolvedor do esbuild lê os package.json do tema e segue o main e o browser deles até fora dele.
+        // ponytail: sem o import em .js de um arquivo .ts, que o esbuild aceita; acrescente essa troca aqui se um tema precisar.
         if (/^[./]/.test(args.path)) {
-          const found = await build.resolve(args.path, { kind: args.kind, importer: args.importer, resolveDir: args.resolveDir, pluginData: OWN })
-          return found.errors.length || inside(root, found.path) ? found : { errors: [{ text: `${args.path} fica fora da pasta do tema` }] }
+          const path = args.path.replace(/[?#].*$/s, '')
+          const target = resolve(args.resolveDir, path)
+          if (!inside(root, target)) return { errors: [{ text: `${args.path} fica fora da pasta do tema` }] }
+          const file = [target, ...EXTENSIONS.map((extension) => target + extension), ...EXTENSIONS.map((extension) => join(target, `index${extension}`))].find((candidate) => statSync(candidate, { throwIfNoEntry: false })?.isFile())
+          const real = file && realpathSync(file)
+          return real && inside(root, real) ? { path: real, suffix: args.path.slice(path.length) } : { errors: [{ text: `a pasta do tema não tem ${args.path}` }] }
         }
         const name = packageName(args.path)
         if (args.path === '@yampi/storefront-core/sections') return { path: join(root, 'sections'), namespace: 'sections' }
@@ -221,7 +229,7 @@ export async function buildTheme(options: { root: string; out: string; assetBase
     const script = resolve(root, Object.keys(client.metafile.outputs).find((file) => file.endsWith('.js'))!)
 
     const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external || input.path.startsWith('sections:') ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
-    const scan = imported.length ? await build({ entryPoints: imported, write: false, metafile: true, outdir: work, absWorkingDir: root, tsconfigRaw: common.tsconfigRaw, logLevel: 'silent' }).catch((error) => Promise.reject(located(error) ?? error)) : undefined
+    const scan = imported.length ? await build({ entryPoints: imported, write: false, metafile: true, outdir: work, absWorkingDir: root, tsconfigRaw: common.tsconfigRaw, logLevel: 'silent', plugins: [environment(root, Object.keys(theme.sections))] }).catch((error) => Promise.reject(located(error) ?? error)) : undefined
     const files = new Map(Object.values(scan?.metafile.outputs ?? {}).map((output) => [resolve(root, output.entryPoint!), output.exports]))
     const unnamed = [...files].find(([, names]) => names.includes('default'))?.[0]
     if (unnamed) throw new Error(`${relative(root, unnamed)} tem export default: exporte o componente da ilha pelo nome, que é como o src/client.tsx a registra`)
