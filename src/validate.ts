@@ -312,7 +312,7 @@ function isDemo(value: unknown) {
 
 function checkCatalog(catalog: unknown, files: Record<string, number>, report: Report) {
   if (!isObject(catalog)) return report('catalog', 'esperava { "demo": ..., "images": [...] }')
-  for (const key of unknownKeys(catalog, ['description', 'highlights', 'images', 'demo'])) report(`catalog.${key}`, 'o catálogo não usa esta chave')
+  for (const key of unknownKeys(catalog, ['description', 'highlights', 'changes', 'images', 'demo'])) report(`catalog.${key}`, 'o catálogo não usa esta chave')
   if (!isDemo(catalog.demo)) report('catalog.demo', 'esperava o endereço https da loja de demonstração, de até 200 caracteres, sem porta, usuário nem IP, como https://minha-loja.com.br')
   const text = (path: string, value: unknown, max: number) => {
     if (!isPlain(value)) report(path, PLAIN)
@@ -322,6 +322,10 @@ function checkCatalog(catalog: unknown, files: Record<string, number>, report: R
   if ('highlights' in catalog) {
     if (!Array.isArray(catalog.highlights) || catalog.highlights.length > 8) report('catalog.highlights', 'esperava uma lista de até 8 textos')
     else catalog.highlights.forEach((highlight, index) => text(`catalog.highlights[${index}]`, highlight, 80))
+  }
+  if ('changes' in catalog) {
+    if (!Array.isArray(catalog.changes) || catalog.changes.length > 10) report('catalog.changes', 'esperava uma lista de até 10 textos com o que mudou nesta versão')
+    else catalog.changes.forEach((change, index) => text(`catalog.changes[${index}]`, change, 160))
   }
   if (!Array.isArray(catalog.images) || !isCount(catalog.images.length, 8)) return report('catalog.images', 'esperava de 1 a 8 imagens')
   catalog.images.forEach((image, index) => {

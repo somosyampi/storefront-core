@@ -36,8 +36,9 @@ const listed = (catalog: unknown, files: Record<string, number> = { [image.src]:
   return validateTheme({ ...theme, manifest: { ...theme.manifest, catalog }, public: files })
 }
 
-test('o catálogo leva só descrição, destaques, imagens e demonstração, e só as imagens e a demonstração são obrigatórias', () => {
-  assert.deepEqual(listed({ description: 'd'.repeat(300), highlights: Array(8).fill('h'.repeat(80)), images: Array(8).fill({ ...image, alt: 'a'.repeat(120) }), demo }), [])
+test('o catálogo leva só descrição, destaques, novidades, imagens e demonstração, e só as imagens e a demonstração são obrigatórias', () => {
+  assert.deepEqual(listed({ description: 'd'.repeat(300), highlights: Array(8).fill('h'.repeat(80)), changes: Array(10).fill('c'.repeat(160)), images: Array(8).fill({ ...image, alt: 'a'.repeat(120) }), demo }), [])
+  assert.deepEqual(listed({ changes: [], images: [image], demo }), [])
   assert.deepEqual(listed({ images: [image], demo }), [])
   has(listed([image]), 'theme.json', 'catalog', /esperava/)
   has(listed({ images: [image], demo, tags: ['moda'] }), 'theme.json', 'catalog.tags', /não usa/)
@@ -59,6 +60,9 @@ test('a descrição, os destaques e o texto alternativo do catálogo são texto 
   for (const highlights of ['Sacola', Array(9).fill('Sacola lateral')]) has(text({ highlights }), 'theme.json', 'catalog.highlights', /até 8/)
   has(text({ highlights: ['Sacola lateral', ' '] }), 'theme.json', 'catalog.highlights[1]', /texto puro/)
   has(text({ highlights: ['h'.repeat(81)] }), 'theme.json', 'catalog.highlights[0]', /até 80 caracteres/)
+  for (const changes of ['Loja de demonstração', Array(11).fill('Loja de demonstração')]) has(text({ changes }), 'theme.json', 'catalog.changes', /até 10 textos/)
+  has(text({ changes: ['Loja de demonstração', '<b>Novo</b>'] }), 'theme.json', 'catalog.changes[1]', /texto puro/)
+  has(text({ changes: ['c'.repeat(161)] }), 'theme.json', 'catalog.changes[0]', /até 160 caracteres/)
   has(text({ images: [{ src: image.src }] }), 'theme.json', 'catalog.images[0].alt', /texto puro/)
   has(text({ images: [{ ...image, alt: 'a'.repeat(121) }] }), 'theme.json', 'catalog.images[0].alt', /até 120 caracteres/)
 })
