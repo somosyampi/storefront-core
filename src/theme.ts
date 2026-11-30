@@ -11,7 +11,7 @@ export type Manifest = {
   version: string
   model: number
   hosts?: Partial<Record<Directive, string[]>>
-  catalog?: { description?: string; highlights?: string[]; images: { src: string; alt: string }[] }
+  catalog?: { description?: string; highlights?: string[]; changes?: string[]; images: { src: string; alt: string }[]; demo: string }
 }
 
 type Primitive = string | number | boolean
