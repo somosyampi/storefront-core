@@ -56,7 +56,8 @@ const located = (error: unknown, swapped = new Map<string, string>(), base = ASS
     }
     return at + 1
   }
-  return new Error(errors.map(({ text, location }) => (location ? `${location.file}:${location.line}:${column(location)}: ${text}` : text)).join('\n'))
+  // O esbuild escreve com ../ o caminho de um arquivo de fora do tema, que mostraria as pastas do Sandbox.
+  return new Error(errors.map(({ text, location }) => (location ? `${location.file.startsWith('../') ? '…' : location.file}:${location.line}:${column(location)}: ` : '') + text.replace(/"\.\.\/[^"]*"/g, '"…"')).join('\n'))
 }
 
 function jsonProblem(text: string, sourcefile: string, message: string) {

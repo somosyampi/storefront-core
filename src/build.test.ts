@@ -167,6 +167,13 @@ test('o build acha os arquivos do tema sem ler os package.json dele, que levaria
   await buildTheme({ root, out: join(temp, 'saida-package-json') })
 })
 
+test('um erro mostra "…" no lugar do caminho de um arquivo de fora da pasta do tema', async () => {
+  const exported = theme('fora-export', (files) => (files['src/index.tsx'] = `import { Nada } from '@yampi/storefront-core/model'\nconsole.log(Nada)\n${files['src/index.tsx']}`))
+  await assert.rejects(buildTheme({ root: exported, out: join(temp, 'saida-fora-export') }), { message: 'src/index.tsx:1:10: No matching export in "…" for import "Nada"' })
+  const core = theme('fora-nucleo', (files) => (files['src/index.tsx'] = `import '@yampi/storefront-core/build'\n${files['src/index.tsx']}`))
+  await assert.rejects(buildTheme({ root: core, out: join(temp, 'saida-fora-nucleo') }), (error: Error) => /^…:\d+:\d+: /m.test(error.message) && !error.message.includes('../'))
+})
+
 test('um JSON do tema que não abre aponta o arquivo, a linha e a coluna, contada em caracteres a partir de 1', async () => {
   const root = theme('json-quebrado', (files) => (files['sections/hero/schema.json'] = '{\n  "name": "Seção de destaque",\n  "settings": [\n    { "id": "título", "label": "Título" },\n  ]\n}\n'))
   await assert.rejects(buildTheme({ root, out: join(temp, 'saida-json-quebrado') }), { message: 'sections/hero/schema.json:4:42: JSON does not support trailing commas' })
