@@ -65,6 +65,26 @@ test('o build gera o Worker, os assets, o contrato, o schema e o manifesto do te
   assert.ok(existsSync(join(out, 'assets', script.slice('/_yampi/tema/'.length))))
 })
 
+test('o catálogo vai no contrato, e o build confere as imagens dele no que vai do public/ para os assets', async () => {
+  const manifest = (src: string) => ({ ...eleganzio().manifest, catalog: { images: [{ src, alt: 'Página inicial' }] } })
+  const root = theme('catalogo', (files) => {
+    files['theme.json'] = JSON.stringify(manifest('catalogo/inicio.webp'))
+    files['public/catalogo/inicio.webp'] = 'x'.repeat(1024 * 1024)
+    files['public/catalogo/.oculta.webp'] = 'x'
+    files['public/.catalogo/inicio.webp'] = 'x'
+  })
+  const out = join(temp, 'saida-catalogo')
+  await buildTheme({ root, out })
+  assert.deepEqual(JSON.parse(readFileSync(join(out, 'contract.json'), 'utf8')).manifest, manifest('catalogo/inicio.webp'))
+  for (const src of ['catalogo/fim.webp', 'catalogo/Inicio.webp', 'catalogo/.oculta.webp', '.catalogo/inicio.webp']) {
+    writeFileSync(join(root, 'theme.json'), JSON.stringify(manifest(src)))
+    await assert.rejects(buildTheme({ root, out }), { message: `theme.json catalog.images[0].src: falta o arquivo public/${src}` }, src)
+  }
+  writeFileSync(join(root, 'theme.json'), JSON.stringify(manifest('catalogo/inicio.webp')))
+  writeFileSync(join(root, 'public/catalogo/inicio.webp'), 'x'.repeat(1024 * 1024 + 1))
+  await assert.rejects(buildTheme({ root, out }), { message: 'theme.json catalog.images[0].src: esperava uma imagem de até 1 MB' })
+})
+
 test('a base dos arquivos vale para o script das ilhas, o CSS e os endereços que o tema escreve, e os arquivos ficam em assets/', async () => {
   const root = theme('base', (files) => {
     files['src/fonts.css'] = '@font-face{src:url(/_yampi/tema/fonts/a.woff2)}'
