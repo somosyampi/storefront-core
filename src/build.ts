@@ -43,7 +43,7 @@ const located = (error: unknown, swapped = new Map<string, string>(), base = ASS
   if (!errors?.length) return undefined
   const column = ({ file, line, lineText, column }: Location) => {
     const chars = Buffer.from(lineText).subarray(0, column).toString().length
-    const original = swapped.get(file)?.split('\n')[line - 1]
+    const original = swapped.get(file)?.split(/\r\n|[\r\n\u2028\u2029]/)[line - 1]
     if (original === undefined) return chars + 1
     let at = 0
     for (let seen = 0; seen < chars && at < original.length; ) {
