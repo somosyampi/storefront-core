@@ -47,9 +47,9 @@ test('o catálogo leva só descrição, destaques, novidades, imagens e demonstr
 })
 
 test('a demonstração do catálogo é um endereço https de domínio, sem porta, usuário nem IP', () => {
-  for (const url of [demo, 'https://minha-loja.com.br/colecao/verao?cor=azul', 'https://loja.com:443', 'https://xn--loj-8ma.com.br'])
+  for (const url of [demo, 'https://minha-loja.com.br/colecao/verao?cor=azul', 'https://loja.com.br?x=1', 'https://loja.com.br#a', 'https://xn--loj-8ma.com.br'])
     assert.deepEqual(listed({ images: [image], demo: url }), [], url)
-  for (const url of ['http://minha-loja.com.br', 'https://minha-loja.com.br:8443', 'https://ana:senha@minha-loja.com.br', 'https://127.0.0.1', 'https://[::1]', 'https://localhost', 'https://loja', 'https://minha loja.com.br', 'https://%zz', '//minha-loja.com.br', `https://${'a'.repeat(190)}.com.br`, 42, null])
+  for (const url of ['http://minha-loja.com.br', 'https://minha-loja.com.br:8443', 'https://loja.com:443', 'https://ana:senha@minha-loja.com.br', 'https://127.0.0.1', 'https://[::1]', 'https://localhost', 'https://loja', 'https://lojá.com.br', 'https://Loja.com.br', 'https://minha loja.com.br', 'https://%zz', '//minha-loja.com.br', `https://${'a'.repeat(190)}.com.br`, 42, null])
     has(listed({ images: [image], demo: url }), 'theme.json', 'catalog.demo', /loja de demonstração/)
 })
 

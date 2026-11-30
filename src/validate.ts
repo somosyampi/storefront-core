@@ -300,15 +300,7 @@ function checkSections(sections: Record<string, SectionSchema>, place: Place, va
   }
 }
 
-function isDemo(value: unknown) {
-  if (typeof value !== 'string' || value.length > 200 || !/^https:\/\/[^\s\\@]+$/.test(value)) return false
-  try {
-    const { hostname, port } = new URL(value)
-    return port === '' && /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(hostname)
-  } catch {
-    return false
-  }
-}
+const isDemo = (value: unknown) => typeof value === 'string' && value.length <= 200 && /^https:\/\/([a-z0-9-]+\.)+[a-z]{2,}([/?#][^\s\\@]*)?$/.test(value)
 
 function checkCatalog(catalog: unknown, files: Record<string, number>, report: Report) {
   if (!isObject(catalog)) return report('catalog', 'esperava { "demo": ..., "images": [...] }')
