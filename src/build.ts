@@ -19,6 +19,7 @@ const ASSETS = '/_yampi/tema/'
 const BASE = /^\/(?:(?!\.\.?\/)[\w.-]+\/)*$/
 const LOADERS: Record<string, Loader> = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'jsx', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.css': 'css' }
 const CLIENT = /^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)*['"]use client['"]/
+const NEWLINE = /\r\n|[\r\n\u2028\u2029]/
 const OWN = Symbol('own')
 
 const inside = (root: string, path: string) => path.startsWith(root + sep) && !path.slice(root.length).split(sep).includes('node_modules')
@@ -43,7 +44,7 @@ const located = (error: unknown, swapped = new Map<string, string>(), base = ASS
   if (!errors?.length) return undefined
   const column = ({ file, line, lineText, column }: Location) => {
     const chars = Buffer.from(lineText).subarray(0, column).toString().length
-    const original = swapped.get(file)?.split(/\r\n|[\r\n\u2028\u2029]/)[line - 1]
+    const original = swapped.get(file)?.split(NEWLINE)[line - 1]
     if (original === undefined) return chars + 1
     let at = 0
     for (let seen = 0; seen < chars && at < original.length; ) {
@@ -56,12 +57,15 @@ const located = (error: unknown, swapped = new Map<string, string>(), base = ASS
   return new Error(errors.map(({ text, location }) => (location ? `${location.file}:${location.line}:${column(location)}: ${text}` : text)).join('\n'))
 }
 
-function jsonProblem(text: string, sourcefile: string) {
+function jsonProblem(text: string, sourcefile: string, message: string) {
   try {
     transformSync(text, { loader: 'json', sourcefile, logLevel: 'silent' })
   } catch (error) {
-    return located(error)
+    return located(error) ?? new Error(`${sourcefile}: ${message}`)
   }
+  // O esbuild aceita fora das strings o espaço do JS, como BOM, U+00A0 e U+2028, e nelas \8 e \9; o JSON, não.
+  const lines = text.match(/^(?:"(?:[^"\\]|\\[^89])*"|[^"\s]|[\t\n\r ])*/)![0].split(NEWLINE)
+  return new Error(`${sourcefile}:${lines.length}:${lines.at(-1)!.length + 1}: ${message}`)
 }
 
 function readTheme(root: string) {
@@ -75,7 +79,7 @@ function readTheme(root: string) {
     try {
       return JSON.parse(text)
     } catch (error) {
-      throw jsonProblem(text, path) ?? new Error(`${path}: ${(error as Error).message}`)
+      throw jsonProblem(text, path, (error as Error).message)
     }
   }
   const each = (dir: string, file = '') =>
