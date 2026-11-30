@@ -164,10 +164,10 @@ function assetBase(root: string, base: string, swapped: Map<string, string>): Pl
     name: 'asset-base',
     setup(build) {
       if (base === ASSETS) return
-      build.onLoad({ filter: /\.([cm]?[jt]sx?|css)$/ }, ({ path }) => {
+      build.onLoad({ filter: /\.([cm]?[jt]sx?|css)$/ }, ({ path, suffix }) => {
         const contents = inside(root, path) ? readFileSync(path, 'utf8') : ''
         if (!contents.includes(ASSETS)) return undefined
-        swapped.set(relative(root, path).split(sep).join('/'), contents)
+        swapped.set(relative(root, path).split(sep).join('/') + suffix, contents)
         return { contents: contents.replaceAll(ASSETS, base), loader: build.initialOptions.loader?.[extname(path)] ?? LOADERS[extname(path)] }
       })
     },

@@ -170,6 +170,11 @@ test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a p
   await assert.rejects(buildTheme({ root: untouched, out: join(temp, 'saida-sintaxe-propria'), assetBase: '/x/' }), { message: 'src/index.tsx:6:28: Expected ";" but found "x"' })
   const mixed = theme('sintaxe-base-mista', (files) => (files['src/index.tsx'] += "export const a = '/x/' + '/_yampi/tema/' x\n"))
   await assert.rejects(buildTheme({ root: mixed, out: join(temp, 'saida-sintaxe-mista'), assetBase: '/x/' }), { message: 'src/index.tsx:6:42: Expected ";" but found "x"' })
+  const suffixed = theme('sintaxe-base-sufixo', (files) => {
+    files['src/aviso.ts'] = "export const aviso = '/_yampi/tema/' x\n"
+    files['src/index.tsx'] = `import './aviso.ts?v=1'\n${files['src/index.tsx']}`
+  })
+  await assert.rejects(buildTheme({ root: suffixed, out: join(temp, 'saida-sintaxe-sufixo'), assetBase: '/x/' }), { message: 'src/aviso.ts?v=1:1:38: Expected ";" but found "x"' })
   for (const [name, newline] of [['cr', '\r'], ['crlf', '\r\n'], ['ls', '\u2028']]) {
     const ended = theme(`sintaxe-base-${name}`, (files) => (files['src/index.tsx'] = `${files['src/index.tsx']}export const aviso = '/_yampi/tema/' x\n`.replaceAll('\n', newline)))
     await assert.rejects(buildTheme({ root: ended, out: join(temp, `saida-sintaxe-base-${name}`), assetBase: '/x/' }), { message: 'src/index.tsx:6:38: Expected ";" but found "x"' }, name)
