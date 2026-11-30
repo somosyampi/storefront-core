@@ -6,7 +6,13 @@ export type Directive = (typeof DIRECTIVES)[number]
 
 export const IMAGE_HOSTS: readonly string[] = ['images.yampi.me', 'king-assets.yampi.me']
 
-export type Manifest = { name: string; version: string; model: number; hosts?: Partial<Record<Directive, string[]>> }
+export type Manifest = {
+  name: string
+  version: string
+  model: number
+  hosts?: Partial<Record<Directive, string[]>>
+  catalog?: { description?: string; highlights?: string[]; images: { src: string; alt: string }[] }
+}
 
 type Primitive = string | number | boolean
 

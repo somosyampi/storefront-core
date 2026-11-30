@@ -2,7 +2,7 @@ import { MODEL_VERSION } from './model.ts'
 import { DIRECTIVES, GROUPS, IMAGE_HOSTS, PAGES, allows, isGroup, type Directive, type PageKind, type Place, type SectionSchema, type Setting, type Template, type Theme } from './theme.ts'
 
 export type Problem = { file: string; path: string; message: string }
-export type ThemeFiles = { manifest: unknown; settings: unknown; sections: Record<string, unknown>; templates: Record<string, unknown>; groups?: Record<string, unknown>; presets?: Record<string, unknown> }
+export type ThemeFiles = { manifest: unknown; settings: unknown; sections: Record<string, unknown>; templates: Record<string, unknown>; groups?: Record<string, unknown>; presets?: Record<string, unknown>; public?: Record<string, number> }
 
 type Report = (path: string, message: string) => void
 type Mode = 'theme' | 'store' | 'assembly'
@@ -300,12 +300,39 @@ function checkSections(sections: Record<string, SectionSchema>, place: Place, va
   }
 }
 
-function checkManifest(manifest: unknown, report: Report) {
+function checkCatalog(catalog: unknown, files: Record<string, number>, report: Report) {
+  if (!isObject(catalog)) return report('catalog', 'esperava { "images": [...] }')
+  for (const key of unknownKeys(catalog, ['description', 'highlights', 'images'])) report(`catalog.${key}`, 'o catálogo não usa esta chave')
+  const text = (path: string, value: unknown, max: number) => {
+    if (!isPlain(value)) report(path, PLAIN)
+    else if (!fits(value as string, max)) report(path, `esperava um texto de até ${max} caracteres`)
+  }
+  if ('description' in catalog) text('catalog.description', catalog.description, 300)
+  if ('highlights' in catalog) {
+    if (!Array.isArray(catalog.highlights) || catalog.highlights.length > 8) report('catalog.highlights', 'esperava uma lista de até 8 textos')
+    else catalog.highlights.forEach((highlight, index) => text(`catalog.highlights[${index}]`, highlight, 80))
+  }
+  if (!Array.isArray(catalog.images) || !isCount(catalog.images.length, 8)) return report('catalog.images', 'esperava de 1 a 8 imagens')
+  catalog.images.forEach((image, index) => {
+    const at = `catalog.images[${index}]`
+    if (!isObject(image)) return report(at, 'esperava { "src": ..., "alt": ... }')
+    for (const key of unknownKeys(image, ['src', 'alt'])) report(`${at}.${key}`, 'a imagem não usa esta chave')
+    text(`${at}.alt`, image.alt, 120)
+    const { src } = image
+    if (typeof src !== 'string' || src.startsWith('/') || src.includes('..') || src.includes('\\') || !/\.(webp|png|jpe?g|avif)$/.test(src))
+      report(`${at}.src`, 'esperava um caminho de public/, como catalogo/inicio.webp: sem / no começo, .. nem \\, e com extensão webp, png, jpg, jpeg ou avif')
+    else if (!Object.hasOwn(files, src)) report(`${at}.src`, `falta o arquivo public/${src}`)
+    else if (files[src] > 1024 * 1024) report(`${at}.src`, 'esperava uma imagem de até 1 MB')
+  })
+}
+
+function checkManifest(manifest: unknown, files: Record<string, number>, report: Report) {
   if (!isObject(manifest)) return report('', 'esperava um objeto')
-  for (const key of unknownKeys(manifest, ['name', 'version', 'model', 'hosts'])) report(key, 'o manifesto não usa esta chave')
+  for (const key of unknownKeys(manifest, ['name', 'version', 'model', 'hosts', 'catalog'])) report(key, 'o manifesto não usa esta chave')
   if (!isPlain(manifest.name)) report('name', PLAIN)
   if (typeof manifest.version !== 'string' || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(manifest.version)) report('version', 'esperava uma versão como 1.4.0')
   if (manifest.model !== MODEL_VERSION) report('model', `a plataforma monta o modelo ${MODEL_VERSION}`)
+  if ('catalog' in manifest) checkCatalog(manifest.catalog, files, report)
   if (!('hosts' in manifest)) return
   if (!isObject(manifest.hosts)) return report('hosts', 'esperava { "frame": [...] }')
   for (const [directive, origins] of Object.entries(manifest.hosts)) {
@@ -319,7 +346,7 @@ export function validateTheme(theme: ThemeFiles): Problem[] {
   const problems: Problem[] = []
   const reporter = (file: string): Report => (path, message) => void problems.push({ file, path, message })
 
-  checkManifest(theme.manifest, reporter('theme.json'))
+  checkManifest(theme.manifest, theme.public ?? {}, reporter('theme.json'))
   checkSettings(theme.settings, reporter('config/settings_schema.json'), '', { css: new Set() })
   const settings = (Array.isArray(theme.settings) ? theme.settings : []).filter(isObject) as Setting[]
   const templates = isObject(theme.templates) ? theme.templates : {}

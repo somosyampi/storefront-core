@@ -97,6 +97,17 @@ function readTheme(root: string) {
   return { manifest: read('theme.json'), settings: read('config/settings_schema.json'), sections: each('sections', '/schema.json'), templates: each('templates'), groups: each('groups'), presets: each('config/presets') }
 }
 
+function publicFiles(root: string) {
+  const dir = join(root, 'public')
+  return Object.fromEntries(
+    (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []).flatMap((entry) => {
+      const file = join(entry.parentPath, entry.name)
+      const path = relative(dir, file).split(sep).join('/')
+      return entry.isFile() && !/(^|\/)\./.test(path) ? [[path, statSync(file).size]] : []
+    }),
+  )
+}
+
 function environment(root: string, types: string[]): Plugin {
   return {
     name: 'environment',
@@ -196,7 +207,7 @@ export async function buildTheme(options: { root: string; out: string; assetBase
   const root = realpathSync(resolve(options.root))
   const out = resolve(options.out)
   const theme = readTheme(root)
-  const problems = validateTheme(theme)
+  const problems = validateTheme({ ...theme, public: publicFiles(root) })
   if (problems.length) throw new Error(problems.map(({ file, path, message }) => `${file} ${path}: ${message}`).join('\n'))
   const manifest: BuildManifest = { theme: slug(theme.manifest.name), version: theme.manifest.version, core: CORE_VERSION, compatibility_date: COMPATIBILITY_DATE, asset_base: base }
   if (!manifest.theme) throw new Error('theme.json name: o nome do tema precisa de letras ou números, que dão nome ao Worker')
