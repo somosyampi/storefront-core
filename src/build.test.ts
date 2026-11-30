@@ -164,6 +164,10 @@ test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a p
   for (const assetBase of ['/x/', '/_yampi/tema/eleganzio-1-0-1/']) {
     await assert.rejects(buildTheme({ root: based, out: join(temp, 'saida-sintaxe-base'), assetBase }), { message: 'src/index.tsx:6:38: Expected ";" but found "x"' }, assetBase)
   }
+  const untouched = theme('sintaxe-base-propria', (files) => (files['src/index.tsx'] += "export const aviso = '/x/' x\n"))
+  await assert.rejects(buildTheme({ root: untouched, out: join(temp, 'saida-sintaxe-propria'), assetBase: '/x/' }), { message: 'src/index.tsx:6:28: Expected ";" but found "x"' })
+  const mixed = theme('sintaxe-base-mista', (files) => (files['src/index.tsx'] += "export const a = '/x/' + '/_yampi/tema/' x\n"))
+  await assert.rejects(buildTheme({ root: mixed, out: join(temp, 'saida-sintaxe-mista'), assetBase: '/x/' }), { message: 'src/index.tsx:6:42: Expected ";" but found "x"' })
 })
 
 test('o build para quando o tema não passa no validador e só recria a saída de outro build', async () => {
