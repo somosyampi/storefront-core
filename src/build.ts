@@ -195,6 +195,8 @@ export async function buildTheme(options: { root: string; out: string; assetBase
     target: 'es2022',
     minify: true,
     jsx: 'automatic',
+    // Sem isto, o esbuild lê o tsconfig.json e o jsconfig.json das pastas do tema e segue o extends deles até fora dela.
+    tsconfigRaw: {},
     absWorkingDir: root,
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'silent',
@@ -219,7 +221,7 @@ export async function buildTheme(options: { root: string; out: string; assetBase
     const script = resolve(root, Object.keys(client.metafile.outputs).find((file) => file.endsWith('.js'))!)
 
     const imported = client.metafile.inputs['src/client.tsx'].imports.flatMap((input) => (input.external || input.path.startsWith('sections:') ? [] : [resolve(root, input.path)])).filter((path) => CLIENT.test(readFileSync(path, 'utf8')))
-    const scan = imported.length ? await build({ entryPoints: imported, write: false, metafile: true, outdir: work, absWorkingDir: root, logLevel: 'silent' }).catch((error) => Promise.reject(located(error) ?? error)) : undefined
+    const scan = imported.length ? await build({ entryPoints: imported, write: false, metafile: true, outdir: work, absWorkingDir: root, tsconfigRaw: common.tsconfigRaw, logLevel: 'silent' }).catch((error) => Promise.reject(located(error) ?? error)) : undefined
     const files = new Map(Object.values(scan?.metafile.outputs ?? {}).map((output) => [resolve(root, output.entryPoint!), output.exports]))
     const unnamed = [...files].find(([, names]) => names.includes('default'))?.[0]
     if (unnamed) throw new Error(`${relative(root, unnamed)} tem export default: exporte o componente da ilha pelo nome, que é como o src/client.tsx a registra`)

@@ -148,6 +148,14 @@ test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema',
   await assert.rejects(buildTheme({ root: linked, out: join(temp, 'saida-link') }), /next\/fora fica fora da pasta do tema/)
 })
 
+test('o build não lê o tsconfig.json nem o jsconfig.json do tema, que levariam o esbuild a arquivos de fora dele', async () => {
+  const root = theme('tsconfig', (files) => {
+    files['src/tsconfig.json'] = '{ "extends": "/etc/hosts" }'
+    files['jsconfig.json'] = '{ "extends": "/etc/hosts" }'
+  })
+  await buildTheme({ root, out: join(temp, 'saida-tsconfig') })
+})
+
 test('um JSON do tema que não abre aponta o arquivo, a linha e a coluna, contada em caracteres a partir de 1', async () => {
   const root = theme('json-quebrado', (files) => (files['sections/hero/schema.json'] = '{\n  "name": "Seção de destaque",\n  "settings": [\n    { "id": "título", "label": "Título" },\n  ]\n}\n'))
   await assert.rejects(buildTheme({ root, out: join(temp, 'saida-json-quebrado') }), { message: 'sections/hero/schema.json:4:42: JSON does not support trailing commas' })
