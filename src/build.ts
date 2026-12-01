@@ -23,6 +23,9 @@ const LOADERS: Record<string, Loader> = { '.js': 'js', '.mjs': 'js', '.cjs': 'js
 const CLIENT = /^(?:\s|\/\/.*(?!.)|\/\*(?:(?!\*\/)[\s\S])*\*\/)*['"]use client['"]/
 const NEWLINE = /\r\n|[\r\n\u2028\u2029]/
 const OWN = Symbol('own')
+// O teto da API, que mede o schema pelo json_encode do PHP: / sai como \/, e cada unidade UTF-16 fora do ASCII, como \uXXXX.
+const MAX_SCHEMA = 1024 * 1024
+const phpLength = (json: string) => json.length + (json.match(/\//g)?.length ?? 0) + 5 * (json.match(/[^\x00-\x7f]/g)?.length ?? 0)
 
 const inside = (root: string, path: string) => path.startsWith(root + sep) && !path.slice(root.length).split(sep).includes('node_modules')
 const packageName = (path: string) => path.split('/').slice(0, path.startsWith('@') ? 2 : 1).join('/')
@@ -229,6 +232,9 @@ export async function buildTheme(options: { root: string; out: string; assetBase
   if (problems.length) throw new Error(problems.map(({ file, path, message }) => `${file} ${path}: ${message}`).join('\n'))
   const manifest: BuildManifest = { theme: slug(theme.manifest.name), version: theme.manifest.version, core: CORE_VERSION, compatibility_date: COMPATIBILITY_DATE, asset_base: base }
   if (!manifest.theme) throw new Error('theme.json name: o nome do tema precisa de letras ou números, que dão nome ao Worker')
+  const schema = configSchema(theme as unknown as Theme)
+  const size = phpLength(JSON.stringify(schema))
+  if (size > MAX_SCHEMA) throw new Error(`schema.json: o schema da configuração tem ${size} bytes e passa do limite de ${MAX_SCHEMA}; diminua os campos e as opções das seções, ou as páginas em que cada uma vale`)
 
   if (relative(existsSync(out) ? realpathSync(out) : out, root).split(sep)[0] !== '..') throw new Error(`${out} é a pasta do tema ou fica acima dela`)
   if (existsSync(out) && readdirSync(out).length > 0 && !built(out)) throw new Error(`${out} tem outros arquivos e não é a saída de um build`)
@@ -283,7 +289,7 @@ export async function buildTheme(options: { root: string; out: string; assetBase
     })
 
     writeFileSync(join(work, 'contract.json'), JSON.stringify(theme))
-    writeFileSync(join(work, 'schema.json'), `${JSON.stringify(configSchema(theme as unknown as Theme), null, 2)}\n`)
+    writeFileSync(join(work, 'schema.json'), `${JSON.stringify(schema, null, 2)}\n`)
     writeFileSync(join(work, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
     if (existsSync(out)) renameSync(out, previous)
     renameSync(work, out)

@@ -217,6 +217,15 @@ test('valores que não viram texto nem número e listas sem fim viram problemas,
   assert.deepEqual(validateConfig(theme, store()), [])
 })
 
+test('um select vai até 100 opções, também dentro de uma lista', () => {
+  const options = (count: number) => Array.from({ length: count }, (_, index) => ({ value: index, label: `Opção ${index}` }))
+  const problems = broken((theme) => {
+    theme.settings.push({ id: 'cem', type: 'select', label: 'Cem', options: options(100) })
+    theme.sections.perks.settings[0].fields.push({ id: 'muitas', type: 'select', label: 'Muitas', options: options(101) })
+  })
+  assert.deepEqual(problems, [{ file: 'sections/perks/schema.json', path: 'settings[0].fields[2].options', message: 'no máximo 100 opções' }])
+})
+
 test('o tema é conferido até dentro das listas e das opções', () => {
   const problems = broken((theme) => {
     theme.sections.perks.settings[0].default = [{ txt: 'Frete' }]

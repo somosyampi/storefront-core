@@ -318,6 +318,16 @@ test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a p
   await assert.rejects(buildTheme({ root: island, out: join(temp, 'saida-sintaxe-base-ilha'), assetBase: '/x/' }), { message: 'src/buy.tsx:7:27: Syntax error "t"' })
 })
 
+test('o build recusa o schema da configuração acima de 1 MiB, medido como a API mede', async () => {
+  const sized = (name: string, fill: string) =>
+    theme(name, (files) => {
+      const options = Array.from({ length: 100 }, (_, index) => ({ value: `${index}${fill.repeat(6_000)}`, label: `Opção ${index}` }))
+      files['config/settings_schema.json'] = JSON.stringify([...JSON.parse(files['config/settings_schema.json']), { id: 'grande', type: 'select', label: 'Grande', options }])
+    })
+  await buildTheme({ root: sized('schema-letras', 'a'), out: join(temp, 'saida-schema-letras') })
+  await assert.rejects(buildTheme({ root: sized('schema-barras', '/'), out: join(temp, 'saida-schema-barras') }), /^Error: schema\.json: o schema da configuração tem \d+ bytes e passa do limite de 1048576;/)
+})
+
 test('o build para quando o tema não passa no validador e só recria a saída de outro build', async () => {
   const root = theme('invalido', (files) => delete files['templates/home.json'])
   await assert.rejects(buildTheme({ root, out: join(temp, 'saida-invalido') }), /templates\/home\.json : falta o modelo desta página/)
