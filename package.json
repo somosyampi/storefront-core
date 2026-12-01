@@ -3,6 +3,7 @@
   "version": "0.18.0",
   "description": "O núcleo das lojas da Yampi: rotas, modelos de página, cache e o kit para desenvolver temas.",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "sideEffects": false,
   "engines": {
