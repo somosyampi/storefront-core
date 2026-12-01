@@ -3,14 +3,22 @@
 O núcleo das lojas da Yampi e o kit para desenvolver temas. A plataforma monta o modelo de cada
 página com ele, e o tema só desenha as seções.
 
+Um tema é uma pasta com o contrato em JSON, o HTML de cada seção em React e os arquivos de
+`public/`. O build deste pacote confere o tema e gera o Worker e os assets que a plataforma
+publica. O [tema-eleganzio](https://github.com/somosyampi/tema-eleganzio) é um tema completo para
+começar.
+
 ## Instalação
+
+Instale uma tag, nunca a `main` (as versões estão nas
+[releases](https://github.com/somosyampi/storefront-core/releases)):
 
 ```bash
 npm install @yampi/storefront-core@github:somosyampi/storefront-core#vX.Y.Z
 ```
 
-O repositório é privado: instalar pede acesso a ele. O pacote é TypeScript sem build: importe-o por
-um bundler (esbuild, wrangler), porque o Node não tira os tipos dentro de `node_modules`.
+O pacote é TypeScript sem build: importe-o por um bundler (esbuild, wrangler), porque o Node não
+tira os tipos dentro de `node_modules`.
 
 ## Módulos
 
