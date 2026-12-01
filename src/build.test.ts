@@ -12,6 +12,7 @@ import { configSchema } from './schema.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'tema-'))
 after(() => rmSync(temp, { recursive: true, force: true }))
+const bin = fileURLToPath(new URL('../bin/storefront-core-build.js', import.meta.url))
 
 const json = (entries: [string, unknown][], path: (name: string) => string) => entries.map(([name, value]): [string, string] => [path(name), JSON.stringify(value)])
 
@@ -123,7 +124,6 @@ test('a base dos arquivos começa e termina em / e não tem parte vazia, . nem .
 })
 
 test('o binário passa a --asset-base ao build e recusa a opção sem valor', () => {
-  const bin = fileURLToPath(new URL('../bin/storefront-core-build.js', import.meta.url))
   const out = join(temp, 'saida-binario')
   execFileSync(process.execPath, [bin, theme('binario'), out, '--asset-base', '/_yampi/tema/v2/'], { stdio: 'pipe' })
   assert.equal(JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')).asset_base, '/_yampi/tema/v2/')
@@ -141,6 +141,20 @@ test('o build registra as seções que têm index.tsx, e a que só tem schema.js
   await buildTheme({ root, out })
   const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
   assert.equal(await (await worker.fetch()).text(), 'hero|<hero data-id="h1">1true</hero>')
+})
+
+test('a diretiva das ilhas vale depois dos comentários do topo, sem demora num arquivo cheio deles, e comentada não vale', async () => {
+  const root = theme('diretiva', (files) => {
+    files['src/lento.ts'] = `${'/'.repeat(10_000)}\n${'/**/'.repeat(10_000)}\nexport const x = 1\n`
+    files['src/comentada.tsx'] = "// 'use client'\nexport const Comentada = () => 'comentada'\n"
+    files['src/buy.tsx'] = `// ${'/'.repeat(10_000)}\n/** ilha */\n${files['src/buy.tsx']}`
+    files['src/client.tsx'] += "import { x } from './lento'\nimport { Comentada } from './comentada'\nconsole.log(x, Comentada)\n"
+    files['src/index.tsx'] = "import { Buy } from './buy'\nimport { Comentada } from './comentada'\nexport default { fetch: () => new Response([Buy({ label: 'Comprar' }), Comentada()].join('|')) }\n"
+  })
+  const out = join(temp, 'saida-diretiva')
+  execFileSync(process.execPath, [bin, root, out], { stdio: 'pipe', timeout: 10_000 })
+  const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
+  assert.equal(await (await worker.fetch()).text(), '<yampi-island data-c="Buy"><button>Comprar</button></yampi-island>|comentada')
 })
 
 test('o build recusa export default numa ilha, que o src/client.tsx registra pelo nome', async () => {

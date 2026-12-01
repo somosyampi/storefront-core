@@ -19,7 +19,8 @@ const ASSETS = '/_yampi/tema/'
 const BASE = /^\/(?:(?!\.\.?\/)[\w.-]+\/)*$/
 const EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js', '.css', '.json']
 const LOADERS: Record<string, Loader> = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'jsx', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.css': 'css' }
-const CLIENT = /^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)*['"]use client['"]/
+// Cada comentário vai até o fim dele, de um jeito só: com mais de um, um arquivo sem a diretiva leva tempo exponencial.
+const CLIENT = /^(?:\s|\/\/.*(?!.)|\/\*(?:(?!\*\/)[\s\S])*\*\/)*['"]use client['"]/
 const NEWLINE = /\r\n|[\r\n\u2028\u2029]/
 const OWN = Symbol('own')
 
