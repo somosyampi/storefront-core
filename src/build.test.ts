@@ -319,13 +319,22 @@ test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a p
 })
 
 test('o build recusa o schema da configuração acima de 1 MiB, medido como a API mede', async () => {
-  const sized = (name: string, fill: string) =>
-    theme(name, (files) => {
-      const options = Array.from({ length: 100 }, (_, index) => ({ value: `${index}${fill.repeat(6_000)}`, label: `Opção ${index}` }))
-      files['config/settings_schema.json'] = JSON.stringify([...JSON.parse(files['config/settings_schema.json']), { id: 'grande', type: 'select', label: 'Grande', options }])
+  const select = (id: string, values: (number | string)[]) => ({ id, type: 'select', label: id, options: values.map((value, index) => ({ value, label: `Opção ${index}` })) })
+  const sized = (name: string, fill: string, power = (exponent: number): number | string => exponent) => {
+    const root = theme(name, (files) => {
+      const settings = JSON.parse(files['config/settings_schema.json'])
+      settings.push(select('grande', Array.from({ length: 100 }, (_, index) => `${index}${fill.repeat(6_000)}`)), select('potencias', Array.from({ length: 100 }, (_, index) => power(21 + index))))
+      files['config/settings_schema.json'] = JSON.stringify(settings)
     })
-  await buildTheme({ root: sized('schema-letras', 'a'), out: join(temp, 'saida-schema-letras') })
-  await assert.rejects(buildTheme({ root: sized('schema-barras', '/'), out: join(temp, 'saida-schema-barras') }), /^Error: schema\.json: o schema da configuração tem \d+ bytes e passa do limite de 1048576;/)
+    return buildTheme({ root, out: join(temp, `saida-${name}`) }).then(
+      () => 0,
+      (error: Error) => Number(/^schema\.json: o schema da configuração tem (\d+) bytes e passa do limite de 1048576;/.exec(error.message)?.[1]),
+    )
+  }
+  assert.equal(await sized('schema-letras', 'a'), 0)
+  const numbers = await sized('schema-numeros', '/', (exponent) => Number(`1e${exponent}`))
+  assert.ok(numbers > 1024 * 1024)
+  assert.equal(numbers, await sized('schema-textos', '/', (exponent) => `1e+${exponent}`))
 })
 
 test('o build para quando o tema não passa no validador e só recria a saída de outro build', async () => {
