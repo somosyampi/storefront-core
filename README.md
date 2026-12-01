@@ -5,8 +5,7 @@ página com ele, e o tema só desenha as seções.
 
 Um tema é uma pasta com o contrato em JSON, o HTML de cada seção em React e os arquivos de
 `public/`. O build deste pacote confere o tema e gera o Worker e os assets que a plataforma
-publica. O [tema-eleganzio](https://github.com/somosyampi/tema-eleganzio) é um tema completo para
-começar.
+publica.
 
 ## Instalação
 
@@ -63,6 +62,5 @@ Com `--asset-base`, os endereços dos arquivos do tema saem nessa base, e não e
 npm install && npm test && npm run typecheck   # com Node 22.18 ou mais novo
 ```
 
-O [AGENTS.md](AGENTS.md) diz como trabalhar no repositório. Relacionados:
-[tema-eleganzio](https://github.com/somosyampi/tema-eleganzio) (o tema) e
+O [AGENTS.md](AGENTS.md) diz como trabalhar no repositório. Relacionado:
 [store-components](https://github.com/somosyampi/store-components) (os componentes).
