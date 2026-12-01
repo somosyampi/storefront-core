@@ -12,6 +12,7 @@ import { configSchema } from './schema.ts'
 
 const temp = mkdtempSync(join(tmpdir(), 'tema-'))
 after(() => rmSync(temp, { recursive: true, force: true }))
+const bin = fileURLToPath(new URL('../bin/storefront-core-build.js', import.meta.url))
 
 const json = (entries: [string, unknown][], path: (name: string) => string) => entries.map(([name, value]): [string, string] => [path(name), JSON.stringify(value)])
 
@@ -85,6 +86,32 @@ test('o catálogo vai no contrato, e o build confere as imagens dele no que vai 
   await assert.rejects(buildTheme({ root, out }), { message: 'theme.json catalog.images[0].src: esperava uma imagem de até 1 MB' })
 })
 
+test('o public/ só leva arquivos e pastas: um link nele, ou ele como link, para o build antes de gravar fora da saída', async () => {
+  const outside = join(temp, 'fora-public')
+  mkdirSync(outside)
+  writeFileSync(join(outside, 'alvo.txt'), 'intacto')
+  writeFileSync(join(outside, 'a.css'), 'a{background:url(/_yampi/tema/x.png)}')
+  const cases: [string, (root: string) => void, string][] = [
+    ['public-arquivo', (root) => symlinkSync(join(outside, 'alvo.txt'), join(root, 'public/alvo.txt')), 'public/alvo.txt: o public/ só leva arquivos e pastas, e não links'],
+    ['public-pasta', (root) => symlinkSync(outside, join(root, 'public/js')), 'public/js: o public/ só leva arquivos e pastas, e não links'],
+    [
+      'public-link',
+      (root) => {
+        rmSync(join(root, 'public'), { recursive: true })
+        symlinkSync(outside, join(root, 'public'))
+      },
+      'public: precisa ser uma pasta, e não um link',
+    ],
+  ]
+  for (const [name, link, message] of cases) {
+    const root = theme(name)
+    link(root)
+    await assert.rejects(buildTheme({ root, out: join(temp, `saida-${name}`), assetBase: '/_yampi/tema/v2/' }), { message }, name)
+  }
+  assert.deepEqual(readdirSync(outside).sort(), ['a.css', 'alvo.txt'])
+  assert.equal(readFileSync(join(outside, 'a.css'), 'utf8'), 'a{background:url(/_yampi/tema/x.png)}')
+})
+
 test('a base dos arquivos vale para o script das ilhas, o CSS e os endereços que o tema escreve, e os arquivos ficam em assets/', async () => {
   const root = theme('base', (files) => {
     files['src/fonts.css'] = '@font-face{src:url(/_yampi/tema/fonts/a.woff2)}'
@@ -123,7 +150,6 @@ test('a base dos arquivos começa e termina em / e não tem parte vazia, . nem .
 })
 
 test('o binário passa a --asset-base ao build e recusa a opção sem valor', () => {
-  const bin = fileURLToPath(new URL('../bin/storefront-core-build.js', import.meta.url))
   const out = join(temp, 'saida-binario')
   execFileSync(process.execPath, [bin, theme('binario'), out, '--asset-base', '/_yampi/tema/v2/'], { stdio: 'pipe' })
   assert.equal(JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')).asset_base, '/_yampi/tema/v2/')
@@ -141,6 +167,20 @@ test('o build registra as seções que têm index.tsx, e a que só tem schema.js
   await buildTheme({ root, out })
   const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
   assert.equal(await (await worker.fetch()).text(), 'hero|<hero data-id="h1">1true</hero>')
+})
+
+test('a diretiva das ilhas vale depois dos comentários do topo, sem demora num arquivo cheio deles, e comentada não vale', async () => {
+  const root = theme('diretiva', (files) => {
+    files['src/lento.ts'] = `${'/'.repeat(10_000)}\n${'/**/'.repeat(10_000)}\nexport const x = 1\n`
+    files['src/comentada.tsx'] = "// 'use client'\nexport const Comentada = () => 'comentada'\n"
+    files['src/buy.tsx'] = `// ${'/'.repeat(10_000)}\n/** ilha */\n${files['src/buy.tsx']}`
+    files['src/client.tsx'] += "import { x } from './lento'\nimport { Comentada } from './comentada'\nconsole.log(x, Comentada)\n"
+    files['src/index.tsx'] = "import { Buy } from './buy'\nimport { Comentada } from './comentada'\nexport default { fetch: () => new Response([Buy({ label: 'Comprar' }), Comentada()].join('|')) }\n"
+  })
+  const out = join(temp, 'saida-diretiva')
+  execFileSync(process.execPath, [bin, root, out], { stdio: 'pipe', timeout: 10_000 })
+  const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
+  assert.equal(await (await worker.fetch()).text(), '<yampi-island data-c="Buy"><button>Comprar</button></yampi-island>|comentada')
 })
 
 test('o build recusa export default numa ilha, que o src/client.tsx registra pelo nome', async () => {
@@ -227,7 +267,28 @@ test('um JSON do tema que não abre aponta o arquivo, a linha e a coluna, contad
     await assert.rejects(buildTheme({ root: escaped, out: join(temp, `saida-json-escape-${digit}`) }), /^Error: theme\.json:1:14: /, digit)
   }
   const missing = theme('json-ausente', (files) => delete files['config/settings_schema.json'])
-  await assert.rejects(buildTheme({ root: missing, out: join(temp, 'saida-json-ausente') }), /^Error: config\/settings_schema\.json: ENOENT/)
+  await assert.rejects(buildTheme({ root: missing, out: join(temp, 'saida-json-ausente') }), { message: 'config/settings_schema.json: a pasta do tema não tem este arquivo' })
+})
+
+test('o contrato só sai de arquivos da pasta do tema: link para fora e FIFO dão o erro de arquivo ausente, sem nada do destino', async () => {
+  const outside = join(temp, 'fora-contrato')
+  mkdirSync(outside)
+  writeFileSync(join(outside, 'segredo.json'), '{ "MARCADOR": 1 }')
+
+  const file = theme('contrato-link')
+  rmSync(join(file, 'theme.json'))
+  symlinkSync(join(outside, 'segredo.json'), join(file, 'theme.json'))
+  await assert.rejects(buildTheme({ root: file, out: join(temp, 'saida-contrato-link') }), { message: 'theme.json: a pasta do tema não tem este arquivo' })
+
+  const folder = theme('contrato-pasta')
+  rmSync(join(folder, 'templates'), { recursive: true })
+  symlinkSync(outside, join(folder, 'templates'))
+  await assert.rejects(buildTheme({ root: folder, out: join(temp, 'saida-contrato-pasta') }), (error: Error) => error.message.includes('templates/home.json : falta o modelo desta página') && !error.message.includes('segredo'))
+
+  const fifo = theme('contrato-fifo')
+  rmSync(join(fifo, 'config/settings_schema.json'))
+  execFileSync('mkfifo', [join(fifo, 'config/settings_schema.json')])
+  assert.throws(() => execFileSync(process.execPath, [bin, fifo, join(temp, 'saida-contrato-fifo')], { encoding: 'utf8', stdio: 'pipe', timeout: 10_000 }), { stderr: 'config/settings_schema.json: a pasta do tema não tem este arquivo\n' })
 })
 
 test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a partir de 1', async () => {
@@ -255,6 +316,25 @@ test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a p
   await assert.rejects(buildTheme({ root: flags, out: join(temp, 'saida-sintaxe-base-dentro'), assetBase: '/a/b/' }), { message: 'src/index.tsx:6:19: Syntax error "b"' })
   const island = theme('sintaxe-base-ilha', (files) => (files['src/buy.tsx'] += 'export const re = /_yampi/tema/\n'))
   await assert.rejects(buildTheme({ root: island, out: join(temp, 'saida-sintaxe-base-ilha'), assetBase: '/x/' }), { message: 'src/buy.tsx:7:27: Syntax error "t"' })
+})
+
+test('o build recusa o schema da configuração acima de 1 MiB, medido como a API mede', async () => {
+  const select = (id: string, values: (number | string)[]) => ({ id, type: 'select', label: id, options: values.map((value, index) => ({ value, label: `Opção ${index}` })) })
+  const sized = (name: string, fill: string, power = (exponent: number): number | string => exponent) => {
+    const root = theme(name, (files) => {
+      const settings = JSON.parse(files['config/settings_schema.json'])
+      settings.push(select('grande', Array.from({ length: 100 }, (_, index) => `${index}${fill.repeat(6_000)}`)), select('potencias', Array.from({ length: 100 }, (_, index) => power(21 + index))))
+      files['config/settings_schema.json'] = JSON.stringify(settings)
+    })
+    return buildTheme({ root, out: join(temp, `saida-${name}`) }).then(
+      () => 0,
+      (error: Error) => Number(/^schema\.json: o schema da configuração tem (\d+) bytes e passa do limite de 1048576;/.exec(error.message)?.[1]),
+    )
+  }
+  assert.equal(await sized('schema-letras', 'a'), 0)
+  const numbers = await sized('schema-numeros', '/', (exponent) => Number(`1e${exponent}`))
+  assert.ok(numbers > 1024 * 1024)
+  assert.equal(numbers, await sized('schema-textos', '/', (exponent) => `1e+${exponent}`))
 })
 
 test('o build para quando o tema não passa no validador e só recria a saída de outro build', async () => {

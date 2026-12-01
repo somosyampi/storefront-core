@@ -1,5 +1,5 @@
 import { build, transformSync, type Loader, type Location, type Message, type Plugin } from 'esbuild'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -19,9 +19,20 @@ const ASSETS = '/_yampi/tema/'
 const BASE = /^\/(?:(?!\.\.?\/)[\w.-]+\/)*$/
 const EXTENSIONS = ['.tsx', '.ts', '.jsx', '.js', '.css', '.json']
 const LOADERS: Record<string, Loader> = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'jsx', '.ts': 'ts', '.mts': 'ts', '.cts': 'ts', '.tsx': 'tsx', '.css': 'css' }
-const CLIENT = /^(?:\s|\/\/.*|\/\*[\s\S]*?\*\/)*['"]use client['"]/
+// Cada comentário vai até o fim dele, de um jeito só: com mais de um, um arquivo sem a diretiva leva tempo exponencial.
+const CLIENT = /^(?:\s|\/\/.*(?!.)|\/\*(?:(?!\*\/)[\s\S])*\*\/)*['"]use client['"]/
 const NEWLINE = /\r\n|[\r\n\u2028\u2029]/
 const OWN = Symbol('own')
+// O teto da API, que mede o schema pelo json_encode do PHP: / sai como \/, cada unidade UTF-16 fora do ASCII como \uXXXX e 1e+21 como 1.0e+21.
+const MAX_SCHEMA = 1024 * 1024
+const phpLength = (schema: unknown) => {
+  let exponents = 0
+  const json = JSON.stringify(schema, (_, value) => {
+    if (typeof value === 'number' && /^-?\d+e/.test(String(value))) exponents++
+    return value
+  })
+  return json.length + 2 * exponents + (json.match(/\//g)?.length ?? 0) + 5 * (json.match(/[^\x00-\x7f]/g)?.length ?? 0)
+}
 
 const inside = (root: string, path: string) => path.startsWith(root + sep) && !path.slice(root.length).split(sep).includes('node_modules')
 const packageName = (path: string) => path.split('/').slice(0, path.startsWith('@') ? 2 : 1).join('/')
@@ -71,13 +82,24 @@ function jsonProblem(text: string, sourcefile: string, message: string) {
   return new Error(`${sourcefile}:${lines.length}:${lines.at(-1)!.length + 1}: ${message}`)
 }
 
+// Link que sai do tema e o que não é arquivo nem pasta, como um FIFO, contam como ausentes: o erro do sistema de arquivos diria o que há no destino.
 function readTheme(root: string) {
+  const own = (path: string, kind: 'isFile' | 'isDirectory') => {
+    try {
+      const real = realpathSync(join(root, path))
+      return inside(root, real) && statSync(real)[kind]() ? real : undefined
+    } catch {
+      return undefined
+    }
+  }
   const read = (path: string) => {
     let text: string
     try {
-      text = readFileSync(join(root, path), 'utf8')
-    } catch (error) {
-      throw new Error(`${path}: ${(error as Error).message}`)
+      const file = own(path, 'isFile')
+      if (!file) throw new Error()
+      text = readFileSync(file, 'utf8')
+    } catch {
+      throw new Error(`${path}: a pasta do tema não tem este arquivo`)
     }
     try {
       return JSON.parse(text)
@@ -85,25 +107,31 @@ function readTheme(root: string) {
       throw jsonProblem(text, path, (error as Error).message)
     }
   }
-  const each = (dir: string, file = '') =>
-    existsSync(join(root, dir))
+  const each = (dir: string, file = '') => {
+    const found = own(dir, 'isDirectory')
+    return found
       ? Object.fromEntries(
-          readdirSync(join(root, dir))
+          readdirSync(found)
             .filter((name) => !name.startsWith('.'))
             .sort()
             .map((name) => [name.replace(/\.json$/, ''), read(`${dir}/${name}${file}`)]),
         )
       : {}
+  }
   return { manifest: read('theme.json'), settings: read('config/settings_schema.json'), sections: each('sections', '/schema.json'), templates: each('templates'), groups: each('groups'), presets: each('config/presets') }
 }
 
 function publicFiles(root: string) {
   const dir = join(root, 'public')
+  const found = lstatSync(dir, { throwIfNoEntry: false })
+  if (found && !found.isDirectory()) throw new Error('public: precisa ser uma pasta, e não um link')
   return Object.fromEntries(
-    (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []).flatMap((entry) => {
+    (found ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []).flatMap((entry) => {
       const file = join(entry.parentPath, entry.name)
       const path = relative(dir, file).split(sep).join('/')
-      return entry.isFile() && !/(^|\/)\./.test(path) ? [[path, statSync(file).size]] : []
+      if (/(^|\/)\./.test(path)) return []
+      if (!entry.isFile() && !entry.isDirectory()) throw new Error(`public/${path}: o public/ só leva arquivos e pastas, e não links`)
+      return entry.isFile() ? [[path, statSync(file).size]] : []
     }),
   )
 }
@@ -211,6 +239,9 @@ export async function buildTheme(options: { root: string; out: string; assetBase
   if (problems.length) throw new Error(problems.map(({ file, path, message }) => `${file} ${path}: ${message}`).join('\n'))
   const manifest: BuildManifest = { theme: slug(theme.manifest.name), version: theme.manifest.version, core: CORE_VERSION, compatibility_date: COMPATIBILITY_DATE, asset_base: base }
   if (!manifest.theme) throw new Error('theme.json name: o nome do tema precisa de letras ou números, que dão nome ao Worker')
+  const schema = configSchema(theme as unknown as Theme)
+  const size = phpLength(schema)
+  if (size > MAX_SCHEMA) throw new Error(`schema.json: o schema da configuração tem ${size} bytes e passa do limite de ${MAX_SCHEMA}; diminua os campos e as opções das seções, ou as páginas em que cada uma vale`)
 
   if (relative(existsSync(out) ? realpathSync(out) : out, root).split(sep)[0] !== '..') throw new Error(`${out} é a pasta do tema ou fica acima dela`)
   if (existsSync(out) && readdirSync(out).length > 0 && !built(out)) throw new Error(`${out} tem outros arquivos e não é a saída de um build`)
@@ -265,7 +296,7 @@ export async function buildTheme(options: { root: string; out: string; assetBase
     })
 
     writeFileSync(join(work, 'contract.json'), JSON.stringify(theme))
-    writeFileSync(join(work, 'schema.json'), `${JSON.stringify(configSchema(theme as unknown as Theme), null, 2)}\n`)
+    writeFileSync(join(work, 'schema.json'), `${JSON.stringify(schema, null, 2)}\n`)
     writeFileSync(join(work, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`)
     if (existsSync(out)) renameSync(out, previous)
     renameSync(work, out)

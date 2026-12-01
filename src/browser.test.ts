@@ -30,10 +30,12 @@ function visit(address: string, config: Partial<PixelConfig> = {}, stored: Recor
 
 const add = () => fetch(CART, { method: 'POST', body: '{"product_option_id":[70],"quantity":[1]}' })
 
-test('as UTMs valem 30 dias desde a página que as trouxe, e o nome e o e-mail só nessa página', async () => {
+test('as UTMs valem 30 dias desde a página que as trouxe, e o nome e o e-mail do endereço não vão ao carrinho', async () => {
   const landing = visit('https://loja.example/?utm_source=news&utm_email=ana%40x.com&utm_name=Ana')
   await add()
-  assert.deepEqual(landing.body(), { utm_source: 'news', utm_email: 'ana@x.com', utm_name: 'Ana', product_option_id: [70], quantity: [1] })
+  assert.deepEqual(landing.body(), { utm_source: 'news', product_option_id: [70], quantity: [1] })
+  await fetch(`${CART}/70`, { method: 'PUT', body: '{"quantity":2}' })
+  assert.deepEqual(landing.body(), { utm_source: 'news', quantity: 2 })
   assert.deepEqual(JSON.parse(landing.storage.get('yampi_utms')!).utms, { utm_source: 'news' })
 
   const at = Date.now() - 29 * DAY

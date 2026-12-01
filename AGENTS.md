@@ -61,7 +61,7 @@ arquivo, como trabalhar nele.
     aproximação, por expressão regular, do que o validador aceita.
 11. **O `yampi_cart_token` e o `yampi_session` são os mesmos no carrinho do store-components.** A
     sessão do Ana é o token do carrinho e, antes dele, o id em `yampi_session`, que o carrinho
-    adota ao nascer.
+    adota ao nascer só se tiver a forma do token dele: 40 dígitos hexadecimais.
 
 ## Código, comentários e commits
 

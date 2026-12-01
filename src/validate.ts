@@ -12,6 +12,7 @@ export const MAX_IDS = 24
 export const MAX_ITEMS = 50
 export const MAX_RUNS = 100
 export const MAX_SECTIONS = 50
+const MAX_OPTIONS = 100
 export const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, richtext: 20_000, url: 2_000, alt: 300 }
 export const LINK = /^(\/(?![/\\])|https:\/\/[^\s/\\?#@:])\S*(?![\s\S])/
 export const COLOR = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\s\S])/
@@ -170,6 +171,7 @@ function checkKind(setting: Setting, report: Report, at: string, scope: Scope) {
         fail('options', 'esperava ao menos uma opção')
         break
       }
+      if (setting.options.length > MAX_OPTIONS) fail('options', `no máximo ${MAX_OPTIONS} opções`)
       if (setting.display !== undefined && !['dropdown', 'buttons', 'images'].includes(setting.display)) fail('display', 'use dropdown, buttons ou images')
       const values = new Set<unknown>()
       setting.options.forEach((option, index) => {
