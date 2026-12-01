@@ -19,6 +19,8 @@ type CheckoutItem = {
 
 const host = globalThis as any
 
+const withoutPersonal = (utms: Record<string, string>) => Object.fromEntries(Object.entries(utms).filter(([key]) => !PERSONAL.includes(key)))
+
 export function utmsFrom(search: string): Record<string, string> {
   const params = new URLSearchParams(search)
   return Object.fromEntries(UTM_KEYS.flatMap((key) => (params.get(key) ? [[key, params.get(key) as string]] : [])))
@@ -110,7 +112,7 @@ function storedUtms(): Record<string, string> {
     const now = Date.now()
     const saved = Object.keys(fresh).length ? null : JSON.parse(localStorage.getItem(UTMS) ?? 'null')
     const utms: Record<string, string> = saved ? (saved.at > now - UTMS_MAX_AGE ? saved.utms : {}) : fresh
-    const kept = Object.fromEntries(Object.entries(utms).filter(([key]) => !PERSONAL.includes(key)))
+    const kept = withoutPersonal(utms)
     if (Object.keys(kept).length) localStorage.setItem(UTMS, JSON.stringify({ at: saved ? saved.at : now, utms: kept }))
     else localStorage.removeItem(UTMS)
     return utms
@@ -122,6 +124,7 @@ function storedUtms(): Record<string, string> {
 function watchCart(cart: string, { utms, recommendation }: Visit, added: (items: Item[]) => void) {
   const items = new URL(cart)
   const original = window.fetch
+  const campaign = withoutPersonal(utms)
 
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : null
@@ -137,7 +140,7 @@ function watchCart(cart: string, { utms, recommendation }: Visit, added: (items:
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
     const adding = method === 'POST' && url.pathname === items.pathname
     const recommended = adding && recommendation ? { has_recomm: true, item_metadata: [{ recomm_id: Number(recommendation) || recommendation }] } : {}
-    const sent = withFields(body, { ...utms, ...recommended })
+    const sent = withFields(body, { ...campaign, ...recommended })
     const response = original(input, { ...init, body: sent })
     if (adding) {
       response
