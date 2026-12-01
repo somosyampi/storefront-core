@@ -67,7 +67,7 @@ const located = (error: unknown, swapped = new Map<string, string>(), base = ASS
     }
     return at + 1
   }
-  // O esbuild escreve com ../ o caminho de um arquivo de fora do tema, que mostraria as pastas do Sandbox.
+  // O esbuild escreve com ../ o caminho de um arquivo de fora do tema, que mostraria as pastas da máquina do build.
   return new Error(errors.map(({ text, location }) => (location ? `${location.file.startsWith('../') ? '…' : location.file}:${location.line}:${column(location)}: ` : '') + text.replace(/"\.\.\/[^"]*"/g, '"…"')).join('\n'))
 }
 

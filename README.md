@@ -56,6 +56,5 @@ npm install && npm test && npm run typecheck   # com Node 22.18 ou mais novo
 ```
 
 O [AGENTS.md](AGENTS.md) diz como trabalhar no repositório. Relacionados:
-[storefront-edge](https://github.com/somosyampi/storefront-edge) (a plataforma e o orquestrador),
 [tema-eleganzio](https://github.com/somosyampi/tema-eleganzio) (o tema) e
 [store-components](https://github.com/somosyampi/store-components) (os componentes).
