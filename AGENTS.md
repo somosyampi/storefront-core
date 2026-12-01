@@ -33,9 +33,8 @@ arquivo, como trabalhar nele.
 
 ## Regras
 
-1. **O repositório nasce para ser público.** Ele está privado por enquanto, mas o histórico
-   inteiro abre junto com ele: nada de credencial, conta, zona ou endereço interno. Isso fica
-   no repositório da borda.
+1. **O repositório nasce para ser público, com o histórico inteiro.** Nada de credencial, conta,
+   zona ou endereço interno: isso fica com a plataforma.
 2. **O modelo da página só leva dado público.** O mesmo HTML serve a qualquer visitante e vai
    para o cache. Cliente, sacola e sessão chegam no navegador, pelos scripts da plataforma.
 3. **O contrato tem versão.** `MODEL_VERSION` só sobe numa mudança que quebra temas
