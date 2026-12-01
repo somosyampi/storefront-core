@@ -86,6 +86,32 @@ test('o catálogo vai no contrato, e o build confere as imagens dele no que vai 
   await assert.rejects(buildTheme({ root, out }), { message: 'theme.json catalog.images[0].src: esperava uma imagem de até 1 MB' })
 })
 
+test('o public/ só leva arquivos e pastas: um link nele, ou ele como link, para o build antes de gravar fora da saída', async () => {
+  const outside = join(temp, 'fora-public')
+  mkdirSync(outside)
+  writeFileSync(join(outside, 'alvo.txt'), 'intacto')
+  writeFileSync(join(outside, 'a.css'), 'a{background:url(/_yampi/tema/x.png)}')
+  const cases: [string, (root: string) => void, string][] = [
+    ['public-arquivo', (root) => symlinkSync(join(outside, 'alvo.txt'), join(root, 'public/alvo.txt')), 'public/alvo.txt: o public/ só leva arquivos e pastas, e não links'],
+    ['public-pasta', (root) => symlinkSync(outside, join(root, 'public/js')), 'public/js: o public/ só leva arquivos e pastas, e não links'],
+    [
+      'public-link',
+      (root) => {
+        rmSync(join(root, 'public'), { recursive: true })
+        symlinkSync(outside, join(root, 'public'))
+      },
+      'public: precisa ser uma pasta, e não um link',
+    ],
+  ]
+  for (const [name, link, message] of cases) {
+    const root = theme(name)
+    link(root)
+    await assert.rejects(buildTheme({ root, out: join(temp, `saida-${name}`), assetBase: '/_yampi/tema/v2/' }), { message }, name)
+  }
+  assert.deepEqual(readdirSync(outside).sort(), ['a.css', 'alvo.txt'])
+  assert.equal(readFileSync(join(outside, 'a.css'), 'utf8'), 'a{background:url(/_yampi/tema/x.png)}')
+})
+
 test('a base dos arquivos vale para o script das ilhas, o CSS e os endereços que o tema escreve, e os arquivos ficam em assets/', async () => {
   const root = theme('base', (files) => {
     files['src/fonts.css'] = '@font-face{src:url(/_yampi/tema/fonts/a.woff2)}'

@@ -37,7 +37,8 @@ O build lê do tema:
 - `sections/<nome>/`: o `schema.json` e, opcional, o `index.tsx` com o HTML da seção;
 - `src/index.tsx`, o Worker, e `src/client.tsx`, o navegador, que registra as ilhas;
 - `src/island.tsx`, que embrulha as ilhas no Worker, e `src/shims/`, os `next/*` do store-components;
-- `public/`, que vai para os assets e guarda as imagens do `catalog` do `theme.json`, de até 1 MB.
+- `public/`, só com pastas e arquivos, sem links, que vai para os assets e guarda as imagens do
+  `catalog` do `theme.json`, de até 1 MB.
 
 Ele confere o contrato com o `validateTheme` e gera o `worker.js`, os `assets/`, o `contract.json`,
 o `schema.json` e o `manifest.json`, igual no desenvolvimento e no orquestrador. O tema só importa os

@@ -1,5 +1,5 @@
 import { build, transformSync, type Loader, type Location, type Message, type Plugin } from 'esbuild'
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -113,11 +113,15 @@ function readTheme(root: string) {
 
 function publicFiles(root: string) {
   const dir = join(root, 'public')
+  const found = lstatSync(dir, { throwIfNoEntry: false })
+  if (found && !found.isDirectory()) throw new Error('public: precisa ser uma pasta, e não um link')
   return Object.fromEntries(
-    (existsSync(dir) ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []).flatMap((entry) => {
+    (found ? readdirSync(dir, { recursive: true, withFileTypes: true }) : []).flatMap((entry) => {
       const file = join(entry.parentPath, entry.name)
       const path = relative(dir, file).split(sep).join('/')
-      return entry.isFile() && !/(^|\/)\./.test(path) ? [[path, statSync(file).size]] : []
+      if (/(^|\/)\./.test(path)) return []
+      if (!entry.isFile() && !entry.isDirectory()) throw new Error(`public/${path}: o public/ só leva arquivos e pastas, e não links`)
+      return entry.isFile() ? [[path, statSync(file).size]] : []
     }),
   )
 }
