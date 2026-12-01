@@ -72,13 +72,24 @@ function jsonProblem(text: string, sourcefile: string, message: string) {
   return new Error(`${sourcefile}:${lines.length}:${lines.at(-1)!.length + 1}: ${message}`)
 }
 
+// Link que sai do tema e o que não é arquivo nem pasta, como um FIFO, contam como ausentes: o erro do sistema de arquivos diria o que há no destino.
 function readTheme(root: string) {
+  const own = (path: string, kind: 'isFile' | 'isDirectory') => {
+    try {
+      const real = realpathSync(join(root, path))
+      return inside(root, real) && statSync(real)[kind]() ? real : undefined
+    } catch {
+      return undefined
+    }
+  }
   const read = (path: string) => {
     let text: string
     try {
-      text = readFileSync(join(root, path), 'utf8')
-    } catch (error) {
-      throw new Error(`${path}: ${(error as Error).message}`)
+      const file = own(path, 'isFile')
+      if (!file) throw new Error()
+      text = readFileSync(file, 'utf8')
+    } catch {
+      throw new Error(`${path}: a pasta do tema não tem este arquivo`)
     }
     try {
       return JSON.parse(text)
@@ -86,15 +97,17 @@ function readTheme(root: string) {
       throw jsonProblem(text, path, (error as Error).message)
     }
   }
-  const each = (dir: string, file = '') =>
-    existsSync(join(root, dir))
+  const each = (dir: string, file = '') => {
+    const found = own(dir, 'isDirectory')
+    return found
       ? Object.fromEntries(
-          readdirSync(join(root, dir))
+          readdirSync(found)
             .filter((name) => !name.startsWith('.'))
             .sort()
             .map((name) => [name.replace(/\.json$/, ''), read(`${dir}/${name}${file}`)]),
         )
       : {}
+  }
   return { manifest: read('theme.json'), settings: read('config/settings_schema.json'), sections: each('sections', '/schema.json'), templates: each('templates'), groups: each('groups'), presets: each('config/presets') }
 }
 

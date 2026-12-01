@@ -241,7 +241,28 @@ test('um JSON do tema que não abre aponta o arquivo, a linha e a coluna, contad
     await assert.rejects(buildTheme({ root: escaped, out: join(temp, `saida-json-escape-${digit}`) }), /^Error: theme\.json:1:14: /, digit)
   }
   const missing = theme('json-ausente', (files) => delete files['config/settings_schema.json'])
-  await assert.rejects(buildTheme({ root: missing, out: join(temp, 'saida-json-ausente') }), /^Error: config\/settings_schema\.json: ENOENT/)
+  await assert.rejects(buildTheme({ root: missing, out: join(temp, 'saida-json-ausente') }), { message: 'config/settings_schema.json: a pasta do tema não tem este arquivo' })
+})
+
+test('o contrato só sai de arquivos da pasta do tema: link para fora e FIFO dão o erro de arquivo ausente, sem nada do destino', async () => {
+  const outside = join(temp, 'fora-contrato')
+  mkdirSync(outside)
+  writeFileSync(join(outside, 'segredo.json'), '{ "MARCADOR": 1 }')
+
+  const file = theme('contrato-link')
+  rmSync(join(file, 'theme.json'))
+  symlinkSync(join(outside, 'segredo.json'), join(file, 'theme.json'))
+  await assert.rejects(buildTheme({ root: file, out: join(temp, 'saida-contrato-link') }), { message: 'theme.json: a pasta do tema não tem este arquivo' })
+
+  const folder = theme('contrato-pasta')
+  rmSync(join(folder, 'templates'), { recursive: true })
+  symlinkSync(outside, join(folder, 'templates'))
+  await assert.rejects(buildTheme({ root: folder, out: join(temp, 'saida-contrato-pasta') }), (error: Error) => error.message.includes('templates/home.json : falta o modelo desta página') && !error.message.includes('segredo'))
+
+  const fifo = theme('contrato-fifo')
+  rmSync(join(fifo, 'config/settings_schema.json'))
+  execFileSync('mkfifo', [join(fifo, 'config/settings_schema.json')])
+  assert.throws(() => execFileSync(process.execPath, [bin, fifo, join(temp, 'saida-contrato-fifo')], { encoding: 'utf8', stdio: 'pipe', timeout: 10_000 }), { stderr: 'config/settings_schema.json: a pasta do tema não tem este arquivo\n' })
 })
 
 test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a partir de 1', async () => {
