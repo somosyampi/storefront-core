@@ -33,8 +33,10 @@ arquivo, como trabalhar nele.
 
 ## Regras
 
-1. **O repositório nasce para ser público, com o histórico inteiro.** Nada de credencial, conta,
-   zona ou endereço interno: isso fica com a plataforma.
+1. **O repositório é público, e também os PRs, as issues e os comentários.** Nada de credencial,
+   conta, zona, endereço interno, link para repositório privado ou detalhe de como os sistemas da
+   Yampi funcionam por dentro: isso fica com a plataforma. Falha de segurança vai pelo reporte
+   privado do GitHub (Security > Report a vulnerability), nunca por issue ou PR.
 2. **O modelo da página só leva dado público.** O mesmo HTML serve a qualquer visitante e vai
    para o cache. Cliente, sacola e sessão chegam no navegador, pelos scripts da plataforma.
 3. **O contrato tem versão.** `MODEL_VERSION` só sobe numa mudança que quebra temas
@@ -77,7 +79,6 @@ arquivo, como trabalhar nele.
   pull request, e o merge fica com quem revisa.
 - A descrição é objetiva e cabe em uma tela: o que muda, um item por linha; por quê, só quando
   o motivo não está no próprio item; o que quem usa precisa trocar; e como foi conferido.
-- Todo pull request leva a label `headless-store`.
 
 ## Antes de dar por pronto
 
