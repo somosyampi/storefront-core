@@ -77,6 +77,13 @@ test('cada imagem do catálogo é { src, alt }, e o src é um arquivo de public/
   has(listed({ images: [image] }, { [image.src]: 1024 * 1024 + 1 }), 'theme.json', 'catalog.images[0].src', /até 1 MB/)
 })
 
+test('o public/ não leva _headers nem _redirects, em pasta nenhuma', () => {
+  const problems = listed({ images: [image], demo }, { [image.src]: 1, _headers: 1, 'fontes/_redirects': 1, 'fontes/_headers.css': 1 })
+  has(problems, 'public/_headers', '', /os cabeçalhos e os redirecionamentos são da plataforma/)
+  has(problems, 'public/fontes/_redirects', '', /os cabeçalhos e os redirecionamentos são da plataforma/)
+  assert.equal(problems.length, 2)
+})
+
 test('o schema só aceita texto puro', () => {
   const problems = broken((theme) => {
     theme.sections.shelf.settings[0].label = '<b>Título</b>'

@@ -356,6 +356,10 @@ export function validateTheme(theme: ThemeFiles): Problem[] {
   const reporter = (file: string): Report => (path, message) => void problems.push({ file, path, message })
 
   checkManifest(theme.manifest, theme.public ?? {}, reporter('theme.json'))
+  for (const path of Object.keys(theme.public ?? {})) {
+    const name = path.slice(path.lastIndexOf('/') + 1)
+    if (name === '_headers' || name === '_redirects') problems.push({ file: `public/${path}`, path: '', message: `o ${name} não entra no tema: os cabeçalhos e os redirecionamentos são da plataforma` })
+  }
   checkSettings(theme.settings, reporter('config/settings_schema.json'), '', { css: new Set() })
   const settings = (Array.isArray(theme.settings) ? theme.settings : []).filter(isObject) as Setting[]
   const templates = isObject(theme.templates) ? theme.templates : {}
