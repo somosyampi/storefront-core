@@ -318,7 +318,7 @@ test('um erro do esbuild sai com o arquivo, a linha e a coluna em caracteres a p
   await assert.rejects(buildTheme({ root: island, out: join(temp, 'saida-sintaxe-base-ilha'), assetBase: '/x/' }), { message: 'src/buy.tsx:7:27: Syntax error "t"' })
 })
 
-test('o build recusa o schema da configuração acima de 1 MiB, medido como a API mede', async () => {
+test('o build recusa o schema da configuração acima de 1 MiB, medido como a plataforma mede', async () => {
   const select = (id: string, values: (number | string)[]) => ({ id, type: 'select', label: id, options: values.map((value, index) => ({ value, label: `Opção ${index}` })) })
   const sized = (name: string, fill: string, power = (exponent: number): number | string => exponent) => {
     const root = theme(name, (files) => {

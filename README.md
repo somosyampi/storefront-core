@@ -26,7 +26,7 @@ Cada arquivo de `src/` é um caminho do pacote, como `@yampi/storefront-core/rou
 - `model`: o modelo de cada página, o contrato entre a plataforma e o tema;
 - `routes` e `redirects`: as rotas da loja e as chaves dos redirecionamentos do lojista;
 - `theme`, `validate` e `schema`: o contrato do tema, as regras dele (`validateTheme`,
-  `validateConfig`) e o JSON Schema da configuração de uma loja (`configSchema`), que a API usa;
+  `validateConfig`) e o JSON Schema da configuração de uma loja (`configSchema`), que a plataforma usa;
 - `assemble`: as seções de uma página, com os valores da loja e os dados que o `Loader` lê;
 - `sections`: as props de uma seção (`SectionProps`) e o registro das seções do tema;
 - `pixels` e `browser`: o script da plataforma no navegador (`start`): sessão, UTMs, pixels, Ana e Konduto;
@@ -48,7 +48,7 @@ O build lê do tema:
   `catalog` do `theme.json`, de até 1 MB.
 
 Ele confere o contrato com o `validateTheme` e gera o `worker.js`, os `assets/`, o `contract.json`,
-o `schema.json` e o `manifest.json`, igual no desenvolvimento e no orquestrador. Com os tetos da API,
+o `schema.json` e o `manifest.json`, igual no desenvolvimento e na plataforma. Com os tetos da plataforma,
 o `schema.json` vai até 1 MiB e cada select, até 100 opções. O tema só importa os
 próprios arquivos, o `react`, o `react-dom`, o `@yampi/store-components` e o núcleo, que vêm de onde
 o núcleo está instalado. O `package.json`, o `tsconfig.json` e o `jsconfig.json` do tema não valem no

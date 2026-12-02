@@ -1,9 +1,9 @@
 # storefront-core
 
 O núcleo das lojas da Yampi e o kit para desenvolver temas. A plataforma roda o núcleo na
-borda: ele resolve a rota, lê os dados da loja nas APIs da Yampi e monta o modelo da página; o
-tema recebe esse modelo e só desenha. O [README](README.md) diz como usar o pacote; este
-arquivo, como trabalhar nele.
+borda: ele resolve a rota, lê os dados da loja e monta o modelo da página; o tema recebe esse
+modelo e só desenha. O [README](README.md) diz como usar o pacote; este arquivo, como trabalhar
+nele.
 
 ## Onde fica cada coisa
 
@@ -13,7 +13,7 @@ arquivo, como trabalhar nele.
   de cada caminho, as mesmas para quem lê e para quem grava.
 - `src/theme.ts`: o contrato do tema: manifesto, campos, seções, modelos de página, presets e a
   configuração de cada loja.
-- `src/validate.ts`: as regras desse contrato, as mesmas no CLI, na CI do tema e no orquestrador.
+- `src/validate.ts`: as regras desse contrato, as mesmas no CLI, na CI do tema e na plataforma.
 - `src/assemble.ts`: a montagem das seções de uma página: os valores da loja sobre os padrões do
   tema, e os dados da loja lidos de uma vez por tipo.
 - `src/pixels.ts`: os pixels do lojista, o GTM e o GA4 da Yampi, o Ana e as meta tags do Konduto,
@@ -21,9 +21,9 @@ arquivo, como trabalhar nele.
 - `src/browser.ts`: o script da plataforma no navegador, com a sessão, as UTMs nas chamadas ao
   carrinho do checkout, a observação das adições e os serviços de fora, que só entram depois que
   a página carrega.
-- `src/schema.ts`: o JSON Schema da configuração de uma loja, gerado do tema, para a API conferir
-  em PHP. O `ajv` só entra nos testes, para provar que o schema aceita e recusa o mesmo que o
-  validador.
+- `src/schema.ts`: o JSON Schema, gerado do tema, que a plataforma usa para conferir a
+  configuração de uma loja. O `ajv` só entra nos testes, para provar que o schema aceita e recusa
+  o mesmo que o validador.
 - `src/build.ts` e `bin/storefront-core-build.js`: o build do tema, no Node: o Worker, as ilhas, o
   contrato, o schema e o manifesto.
 - `src/sections.ts`: as props de uma seção e o registro das seções, que o build troca pelo de
@@ -33,8 +33,10 @@ arquivo, como trabalhar nele.
 
 ## Regras
 
-1. **O repositório nasce para ser público, com o histórico inteiro.** Nada de credencial, conta,
-   zona ou endereço interno: isso fica com a plataforma.
+1. **O repositório é público, e também os PRs, as issues e os comentários.** Nada de credencial,
+   conta, zona, endereço interno, link para repositório privado ou detalhe de como os sistemas da
+   Yampi funcionam por dentro: isso fica com a plataforma. Falha de segurança vai pelo reporte
+   privado do GitHub (Security > Report a vulnerability), nunca por issue ou PR.
 2. **O modelo da página só leva dado público.** O mesmo HTML serve a qualquer visitante e vai
    para o cache. Cliente, sacola e sessão chegam no navegador, pelos scripts da plataforma.
 3. **O contrato tem versão.** `MODEL_VERSION` só sobe numa mudança que quebra temas
@@ -45,19 +47,19 @@ arquivo, como trabalhar nele.
 5. **Nenhuma dependência sem necessidade.**
 6. **As URLs das lojas não mudam.** Uma rota trocada quebra links salvos e o que os buscadores
    já indexaram.
-7. **O contrato do tema é JSON.** A API, o editor e o orquestrador leem o tema sem executar o
-   código dele, e o schema só aceita texto puro. O texto rico também é JSON, nunca HTML: o tema
-   o desenha com React, que escapa o texto.
+7. **O contrato do tema é JSON.** A plataforma lê o tema sem executar o código dele, e o schema
+   só aceita texto puro. O texto rico também é JSON, nunca HTML: o tema o desenha com React, que
+   escapa o texto.
 8. **A loja vem do domínio do pedido, nunca da configuração.** Tema e configuração só trazem
-   ids. O loader que a plataforma passa a `assemble` já é da loja do pedido, a API só devolve o
-   que é da loja do alias, e o núcleo só aproveita o que pediu e voltou.
+   ids. O loader que a plataforma passa a `assemble` já é da loja do pedido e só devolve o que é
+   dela, e o núcleo só aproveita o que pediu e voltou.
 9. **A montagem não derruba a página.** Valor que o tema não aceita volta ao padrão; seção, id ou
    dado que não vale sai da página.
-10. **O `configSchema` acompanha o validador.** A API confere com ele, em PHP, o que o editor
-    grava: regra nova no validador entra também no schema. Ficam fora dele, e a API as confere à
-    parte: id de seção repetido, a ordem das seções fixas, o tamanho total do texto rico e o passo
-    de um número quando é decimal ou não parte de um múltiplo do mínimo. O endereço de imagem é uma
-    aproximação, por expressão regular, do que o validador aceita.
+10. **O `configSchema` acompanha o validador.** A plataforma confere com ele a configuração que o
+    editor grava: regra nova no validador entra também no schema. Ficam fora dele, e a plataforma
+    as confere à parte: id de seção repetido, a ordem das seções fixas, o tamanho total do texto
+    rico e o passo de um número quando é decimal ou não parte de um múltiplo do mínimo. O endereço
+    de imagem é uma aproximação, por expressão regular, do que o validador aceita.
 11. **O `yampi_cart_token` e o `yampi_session` são os mesmos no carrinho do store-components.** A
     sessão do Ana é o token do carrinho e, antes dele, o id em `yampi_session`, que o carrinho
     adota ao nascer só se tiver a forma do token dele: 40 dígitos hexadecimais.
@@ -77,7 +79,6 @@ arquivo, como trabalhar nele.
   pull request, e o merge fica com quem revisa.
 - A descrição é objetiva e cabe em uma tela: o que muda, um item por linha; por quê, só quando
   o motivo não está no próprio item; o que quem usa precisa trocar; e como foi conferido.
-- Todo pull request leva a label `headless-store`.
 
 ## Antes de dar por pronto
 
