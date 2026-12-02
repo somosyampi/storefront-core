@@ -1,4 +1,4 @@
-import type { Cashback, Combo, Kit, Tier } from '@yampi/store-components/lib/offers'
+import type { Cashback, Combo, Kit, SpendTier, Tier } from '@yampi/store-components/lib/offers'
 import type { Facet, ListingState } from '@yampi/store-components/lib/routes'
 import type { CardProduct, Category, Checkout, Flag, Installment, Prices, Question, Ratings, Review, Sku, Variation } from '@yampi/store-components/lib/types'
 import type { GroupKind, Values } from './theme.ts'
@@ -68,6 +68,7 @@ export type ProductPage = {
   specifications: string | null
   trail: { name: string; href: string }[]
   tiers: Tier[]
+  spend?: SpendTier[]
   kits: Kit[]
   combos: Combo[]
   groups: Sibling[]
