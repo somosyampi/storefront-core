@@ -67,19 +67,19 @@ test('o schema aceita e recusa o mesmo que o validador', () => {
   for (const [name, change, valid] of cases) assert.deepEqual(both(change), { schema: valid, validator: valid }, name)
 })
 
-test('nenhum padrão do schema aceita um \\n no fim, nem onde o $ casa antes dele, como no PCRE da API', () => {
+test('nenhum padrão do schema aceita um \\n no fim, nem nos motores em que o $ casa antes dele', () => {
   const patterns = new Set<string>()
   JSON.stringify(configSchema(eleganzio()), (key, value) => (key === 'pattern' && patterns.add(value), value))
   const samples = ['#fff', '/sobre', 'https://images.yampi.me/a.jpg', 'hero']
   for (const pattern of patterns) {
-    const pcre = new RegExp(pattern, 'm')
-    const valid = samples.filter((sample) => pcre.test(sample))
+    const multiline = new RegExp(pattern, 'm')
+    const valid = samples.filter((sample) => multiline.test(sample))
     assert.ok(valid.length, pattern)
-    for (const sample of valid) assert.equal(pcre.test(`${sample}\n`), false, `${pattern} aceita ${JSON.stringify(sample)} com \\n`)
+    for (const sample of valid) assert.equal(multiline.test(`${sample}\n`), false, `${pattern} aceita ${JSON.stringify(sample)} com \\n`)
   }
 })
 
-test('o que o schema não cobre fica para a API conferir à parte', () => {
+test('o que o schema não cobre fica para a plataforma conferir à parte', () => {
   const gaps: [string, (config: any) => void][] = [
     ['id de seção repetido', (c) => home(c).push({ id: 'perks', type: 'perks' })],
     ['texto rico longo demais no total', (c) => (home(c)[3].settings.text = paragraph({ text: 'x'.repeat(15_000) }, { text: 'x'.repeat(15_000) }))],
@@ -122,7 +122,7 @@ test('os grupos entram no schema com as mesmas regras do validador', () => {
   for (const config of cases) assert.equal(accept(config), validateConfig(theme, config).length === 0, JSON.stringify(config))
 })
 
-test('os matchers de contains ficam abertos e levam o tipo, que a API lê para contar o limite', () => {
+test('os matchers de contains ficam abertos e levam o tipo, que a plataforma lê para contar o limite', () => {
   const theme = eleganzio()
   theme.sections.notice = { name: 'Aviso', pages: [], groups: ['header'], limit: 1, settings: [{ id: 'text', type: 'text', label: 'Texto' }] }
   theme.sections.header = { name: 'Cabeçalho', pages: [], groups: ['header'], static: true, settings: [{ id: 'sticky', type: 'boolean', label: 'Fixo' }] }

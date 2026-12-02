@@ -23,9 +23,9 @@ const LOADERS: Record<string, Loader> = { '.js': 'js', '.mjs': 'js', '.cjs': 'js
 const CLIENT = /^(?:\s|\/\/.*(?!.)|\/\*(?:(?!\*\/)[\s\S])*\*\/)*['"]use client['"]/
 const NEWLINE = /\r\n|[\r\n\u2028\u2029]/
 const OWN = Symbol('own')
-// O teto da API, que mede o schema pelo json_encode do PHP: / sai como \/, cada unidade UTF-16 fora do ASCII como \uXXXX e 1e+21 como 1.0e+21.
+// A plataforma mede o teto do schema no JSON escapado: / sai como \/, cada unidade UTF-16 fora do ASCII como \uXXXX e 1e+21 como 1.0e+21.
 const MAX_SCHEMA = 1024 * 1024
-const phpLength = (schema: unknown) => {
+const escapedLength = (schema: unknown) => {
   let exponents = 0
   const json = JSON.stringify(schema, (_, value) => {
     if (typeof value === 'number' && /^-?\d+e/.test(String(value))) exponents++
@@ -240,7 +240,7 @@ export async function buildTheme(options: { root: string; out: string; assetBase
   const manifest: BuildManifest = { theme: slug(theme.manifest.name), version: theme.manifest.version, core: CORE_VERSION, compatibility_date: COMPATIBILITY_DATE, asset_base: base }
   if (!manifest.theme) throw new Error('theme.json name: o nome do tema precisa de letras ou números, que dão nome ao Worker')
   const schema = configSchema(theme as unknown as Theme)
-  const size = phpLength(schema)
+  const size = escapedLength(schema)
   if (size > MAX_SCHEMA) throw new Error(`schema.json: o schema da configuração tem ${size} bytes e passa do limite de ${MAX_SCHEMA}; diminua os campos e as opções das seções, ou as páginas em que cada uma vale`)
 
   if (relative(existsSync(out) ? realpathSync(out) : out, root).split(sep)[0] !== '..') throw new Error(`${out} é a pasta do tema ou fica acima dela`)
