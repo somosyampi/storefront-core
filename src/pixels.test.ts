@@ -53,7 +53,7 @@ test('o pixel comum da Meta vai pelo navegador, e o com token, pela rota da API'
   assert.equal(to(pixelCalls(config({ pixels }), { type: 'page', page: product }, visit), 'capi').length, 0)
 })
 
-test('toda adição observada vai a todos os serviços', () => {
+test('com o skip_cart, a adição vai a todos os serviços; sem ele, só ao Google, porque o /cart do checkout dispara o resto', () => {
   const pixels = {
     facebook: [{ id: 1, pixel_id: '111', facebook_type: 'default' }],
     google: [{ id: 3, pixel_id: '999' }],
@@ -65,14 +65,15 @@ test('toda adição observada vai a todos os serviços', () => {
   }
   const added = { type: 'add_to_cart' as const, items: [{ ...bag, quantity: 2 }] }
 
-  const calls = pixelCalls(config({ pixels, ga4: 'G-1' }), added, visit)
-  assert.deepEqual([...new Set(calls.map((call) => call.to))], ['fbq', 'gtag', 'ttq', 'pintrk', 'kwaiq', '_tfa', 'obApi'])
+  const calls = pixelCalls(config({ pixels, ga4: 'G-1', skipCart: true }), added, visit)
+  assert.deepEqual([...new Set(calls.map((call) => call.to))], ['fbq', 'ttq', 'pintrk', 'kwaiq', '_tfa', 'obApi', 'gtag'])
   const google = to(calls, 'gtag')
   assert.deepEqual(
     google.map((call) => (call.args[2] as { send_to: string; value: number }).send_to),
     ['googlePixel', ['storeAnalytics']],
   )
   assert.equal((google[1].args[2] as { value: number }).value, 399.8)
+  assert.deepEqual(pixelCalls(config({ pixels, ga4: 'G-1' }), added, visit), google)
 })
 
 test('o Google Ads ganha o prefixo AW- e o GA4 da loja fica no grupo dela', () => {

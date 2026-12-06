@@ -25,10 +25,13 @@ export type PixelConfig = {
   konduto?: string
   events?: string
   cart: string
+  skipCart?: boolean
   page: PixelPage
 }
 
 export type PixelEvent = { type: 'page'; page: PixelPage } | { type: 'add_to_cart'; items: Item[] }
+
+type Shared = Extract<PixelEvent, { type: 'page' | 'add_to_cart' }>
 
 export type Visit = { session?: string; referrer: string; utms: Record<string, string>; recommendation?: string }
 
@@ -94,14 +97,20 @@ export function pixelScripts(config: PixelConfig, now = Date.now()): string[] {
 
 export function pixelCalls(config: PixelConfig, event: PixelEvent, visit: Visit): Call[] {
   const { pixels } = config
+  // Sem o skip_cart, a sacola leva ao /cart do checkout, que dispara o AddToCart destes pixels.
+  const shared = event.type === 'page' || (event.type === 'add_to_cart' && config.skipCart) ? event : null
   return [
-    ...facebook(pixels.facebook ?? [], config.events, event),
+    ...(shared
+      ? [
+          ...facebook(pixels.facebook ?? [], config.events, shared),
+          ...tiktok(pixels.tiktok ?? [], shared),
+          ...pinterest(pixels.pinterest ?? [], shared),
+          ...kwai(pixels.kwai ?? [], shared),
+          ...taboola(pixels.taboola ?? [], shared),
+          ...outbrain(pixels.outbrain ?? [], shared),
+        ]
+      : []),
     ...google(adsAccounts(pixels.google), config.ga4, config.yampi?.ga4, event),
-    ...tiktok(pixels.tiktok ?? [], event),
-    ...pinterest(pixels.pinterest ?? [], event),
-    ...kwai(pixels.kwai ?? [], event),
-    ...taboola(pixels.taboola ?? [], event),
-    ...outbrain(pixels.outbrain ?? [], event),
     ...ana(config, event, visit),
   ]
 }
@@ -135,7 +144,7 @@ const adsAccounts = (pixels: Pixel[] = []) => [...new Set(pixels.map(({ pixel_id
 
 const call = (to: string, ...args: unknown[]): Call => ({ to, args })
 
-function facebook(pixels: Pixel[], events: string | undefined, event: PixelEvent): Call[] {
+function facebook(pixels: Pixel[], events: string | undefined, event: Shared): Call[] {
   if (!pixels.length) return []
 
   const track = (name: string, data: object) =>
@@ -215,7 +224,7 @@ function google(accounts: string[], ga4: string | undefined, yampiGa4: string | 
   return start
 }
 
-function tiktok(pixels: Pixel[], event: PixelEvent): Call[] {
+function tiktok(pixels: Pixel[], event: Shared): Call[] {
   if (!pixels.length) return []
 
   const track = (name: string, data: object): Call => ({ to: 'ttq', method: 'track', args: [name, data] })
@@ -234,7 +243,7 @@ function tiktok(pixels: Pixel[], event: PixelEvent): Call[] {
   return start
 }
 
-function pinterest(pixels: Pixel[], event: PixelEvent): Call[] {
+function pinterest(pixels: Pixel[], event: Shared): Call[] {
   if (!pixels.length) return []
 
   const line = (item: Item) => ({
@@ -261,7 +270,7 @@ function pinterest(pixels: Pixel[], event: PixelEvent): Call[] {
   return [...start, call('pintrk', 'track', 'pagevisit')]
 }
 
-function kwai(pixels: Pixel[], event: PixelEvent): Call[] {
+function kwai(pixels: Pixel[], event: Shared): Call[] {
   if (!pixels.length) return []
 
   const track = (name: string, data?: object) =>
@@ -288,14 +297,14 @@ function kwai(pixels: Pixel[], event: PixelEvent): Call[] {
   return [...start, ...track('contentView')]
 }
 
-function taboola(pixels: Pixel[], event: PixelEvent): Call[] {
+function taboola(pixels: Pixel[], event: Shared): Call[] {
   const notify = (name: string) => pixels.map(({ pixel_id }): Call => ({ to: '_tfa', method: 'push', args: [{ notify: 'event', name, id: pixel_id }] }))
 
   if (event.type === 'add_to_cart') return notify('add_to_cart')
   return [...notify('page_view'), ...(event.page.kind === 'product' ? notify('view_content') : [])]
 }
 
-function outbrain(pixels: Pixel[], event: PixelEvent): Call[] {
+function outbrain(pixels: Pixel[], event: Shared): Call[] {
   if (!pixels.length) return []
   if (event.type === 'add_to_cart') return [call('obApi', 'track', 'AddToCart', {})]
   return [call('obApi', 'track', 'PAGE_VIEW')]
