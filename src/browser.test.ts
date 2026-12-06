@@ -245,6 +245,17 @@ test('a leitura que cruza uma mudança e a resposta de uma mudança mais antiga 
   assert.deepEqual(leaving(), ['Item 3'])
 })
 
+test('a compra direta, que vai ao /checkout, também conta como ida ao checkout; outra página do checkout, não', () => {
+  const page = visit('https://loja.example/', { ana: 'https://cdn.example/ana', checkout: 'https://pay.example/cart?store_token=t' })
+  const leaving = () => (globalThis as any).ana.queue.filter((entry: IArguments) => entry[1] === 'store-to-checkout').length
+  page.navigate('https://pay.example/account/sales')
+  page.navigate('https://pay.example/checkout/payment')
+  assert.equal(leaving(), 0)
+  page.navigate('https://pay.example/checkout?store_token=t&cart_token=x&skipToCheckout=1')
+  page.navigate('https://pay.example/cart?store_token=t&cart_token=x')
+  assert.equal(leaving(), 2)
+})
+
 test('sem a Navigation API, a ida ao checkout vem do aviso do botão; com ela, o aviso não conta de novo', () => {
   const config = { ana: 'https://cdn.example/ana', checkout: 'https://pay.example/cart?store_token=t' }
   const leaving = () => (globalThis as any).ana.queue.filter((entry: IArguments) => entry[1] === 'store-to-checkout').length

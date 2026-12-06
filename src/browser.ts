@@ -207,9 +207,11 @@ function watchCheckout(checkout: string, leaving: () => void) {
   } catch {
     return
   }
+  // A compra direta pula o carrinho: vai ao /checkout, ao lado do /cart.
+  const paths = [target.pathname, target.pathname.replace(/\/cart$/, '/checkout')]
   host.navigation.addEventListener('navigate', ({ destination }: { destination: { url: string } }) => {
     const url = new URL(destination.url)
-    if (url.origin === target.origin && url.pathname === target.pathname) leaving()
+    if (url.origin === target.origin && paths.includes(url.pathname)) leaving()
   })
 }
 
