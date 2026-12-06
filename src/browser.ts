@@ -18,6 +18,7 @@ type CheckoutItem = {
   brand?: { name?: string } | null
   categories?: { name?: string }[]
   has_price_discount?: boolean
+  kit_id?: number | null
 }
 type CheckoutCart = { items?: CheckoutItem[]; prices?: { total?: number | string } }
 
@@ -64,14 +65,15 @@ export function addedItems(body: string, cart: CheckoutCart | null | undefined):
 
   return skus.flatMap((sku, index): Item[] => {
     const item = cart?.items?.find((candidate) => Number(candidate.product_option_id) === Number(sku))
-    return item ? [toItem(item, quantities[index])] : []
+    return item ? [toItem(item, quantities[index] ?? 1)] : []
   })
 }
 
 // O checkout tira o kit inteiro pelo id de um item: o que saiu é o que não voltou.
-export function removedItems(before: CheckoutCart | null, after: CheckoutCart): Item[] {
+export function removal(before: CheckoutCart | null, after: CheckoutCart): Extract<PixelEvent, { type: 'remove_from_cart' }> | null {
   const kept = new Set((after.items ?? []).map((item) => item.id))
-  return (before?.items ?? []).filter((item) => !kept.has(item.id)).map((item) => toItem(item))
+  const gone = (before?.items ?? []).filter((item) => !kept.has(item.id))
+  return gone.length ? { type: 'remove_from_cart', items: gone.map((item) => toItem(item)), combo: gone.some((item) => Boolean(item.kit_id)) } : null
 }
 
 const isCombo = (body: string) => {
@@ -145,6 +147,8 @@ function watchCart(cart: string, { utms, recommendation }: Visit, emit: (event: 
   const original = window.fetch
   const campaign = withoutPersonal(utms)
   let last: CheckoutCart | null = null
+  let requests = 0
+  let newest = 0
 
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : null
@@ -162,19 +166,21 @@ function watchCart(cart: string, { utms, recommendation }: Visit, emit: (event: 
     const adding = changing && method === 'POST' && url.pathname === items.pathname
     const recommended = adding && recommendation ? { has_recomm: true, item_metadata: [{ recomm_id: Number(recommendation) || recommendation }] } : {}
     const sent = changing ? withFields(body, { ...campaign, ...recommended }) : null
+    const order = ++requests
     const response = original(input, sent === null ? init : { ...init, body: sent })
     response
       .then((answer) => (answer.ok ? answer.clone().json() : null))
       .then((data: { cart?: CheckoutCart; error?: unknown } | null) => {
         if (!data?.cart || data.error) return
         const before = last
-        last = data.cart
+        // A resposta de um pedido mais antigo que chega depois traz um carrinho que já mudou.
+        if (order > newest) [last, newest] = [data.cart, order]
         if (adding && sent !== null) {
           const added = addedItems(sent, data.cart)
           if (added.length) emit({ type: 'add_to_cart', items: added, combo: isCombo(sent) })
         } else if (method === 'DELETE') {
-          const removed = removedItems(before, data.cart)
-          if (removed.length) emit({ type: 'remove_from_cart', items: removed })
+          const removed = removal(before, data.cart)
+          if (removed) emit(removed)
         }
       })
       .catch(() => {})

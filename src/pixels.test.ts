@@ -185,8 +185,12 @@ test('o Ana recebe a adição, a remoção e a ida ao checkout com os campos que
   assert.deepEqual(events({ type: 'add_to_cart', items: [two, wallet], combo: true }), [
     ['add-to-cart', { ...base, path: 'product', is_buy_together: true, products: [{ ...line, amount: 199.9, has_review: true, has_doubts: false }, other] }],
   ])
+  assert.deepEqual(events({ type: 'add_to_cart', items: [two, wallet] }), [
+    ['add-to-cart', { ...base, path: 'product', products: [{ ...line, amount: 199.9, has_review: true, has_doubts: false }, other] }],
+  ])
   assert.deepEqual(events({ type: 'remove_from_cart', items: [two] }), [['remove-from-cart', { ...base, product: { ...line, amount: 399.8 } }]])
-  assert.deepEqual(events({ type: 'remove_from_cart', items: [two, wallet] }), [['remove-from-cart', { ...base, is_buy_together: true, products: [{ ...line, amount: 399.8 }, other] }]])
+  assert.deepEqual(events({ type: 'remove_from_cart', items: [two, wallet], combo: true }), [['remove-from-cart', { ...base, is_buy_together: true, products: [{ ...line, amount: 399.8 }, other] }]])
+  assert.deepEqual(events({ type: 'remove_from_cart', items: [two, wallet] }), [['remove-from-cart', { ...base, products: [{ ...line, amount: 399.8 }, other] }]])
   assert.deepEqual(events({ type: 'checkout', items: [two, wallet], total: 449.8 }), [['store-to-checkout', { ...base, cart: { amount: 449.8, items: [{ ...line, amount: 199.9 }, other] } }]])
 })
 

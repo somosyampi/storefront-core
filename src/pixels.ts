@@ -33,7 +33,7 @@ export type PixelConfig = {
 export type PixelEvent =
   | { type: 'page'; page: PixelPage }
   | { type: 'add_to_cart'; items: Item[]; combo?: boolean }
-  | { type: 'remove_from_cart'; items: Item[] }
+  | { type: 'remove_from_cart'; items: Item[]; combo?: boolean }
   | { type: 'checkout'; items: Item[]; total?: number }
 
 type Shared = Extract<PixelEvent, { type: 'page' | 'add_to_cart' }>
@@ -340,14 +340,14 @@ function ana(config: PixelConfig, event: PixelEvent, visit: Visit): Call[] {
     })
     const path = ANA_PATHS[page.kind]
     return [
-      event.combo
-        ? send('add-to-cart', { path, is_buy_together: true, products: event.items.map((item) => added(item)) })
+      event.combo || event.items.length > 1
+        ? send('add-to-cart', { path, ...(event.combo && { is_buy_together: true }), products: event.items.map((item) => added(item)) })
         : send('add-to-cart', { path, product: added(event.items[0], total(event.items)) }),
     ]
   }
   if (event.type === 'remove_from_cart') {
     const lines = event.items.map((item) => line(item, total([item])))
-    return [send('remove-from-cart', lines.length > 1 ? { is_buy_together: true, products: lines } : { product: lines[0] })]
+    return [send('remove-from-cart', event.combo || lines.length > 1 ? { ...(event.combo && { is_buy_together: true }), products: lines } : { product: lines[0] })]
   }
   if (event.type === 'checkout') return [send('store-to-checkout', { cart: { amount: event.total, items: event.items.map((item) => line(item)) } })]
 

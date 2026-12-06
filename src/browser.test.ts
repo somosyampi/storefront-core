@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addedItems, removedItems, start, utmsFrom, withFields } from './browser.ts'
+import { addedItems, removal, start, utmsFrom, withFields } from './browser.ts'
 import type { PixelConfig } from './pixels.ts'
 
 const CART = 'https://pay.example/cart/items'
@@ -8,7 +8,7 @@ const DAY = 24 * 60 * 60 * 1000
 
 const BAG = { items: [{ product_id: 7, product_option_id: 70, name: 'Bolsa', price: '10' }] }
 
-function visit(address: string, config: Partial<PixelConfig> = {}, stored: Record<string, string> = {}, cookie = '', cart = (_init?: RequestInit): object => BAG) {
+function visit(address: string, config: Partial<PixelConfig> = {}, stored: Record<string, string> = {}, cookie = '', cart = (_init?: RequestInit): object | Promise<object> => BAG) {
   const storage = new Map(Object.entries(stored))
   const sent: { input: unknown; init?: RequestInit }[] = []
   const beacons: URLSearchParams[] = []
@@ -26,7 +26,7 @@ function visit(address: string, config: Partial<PixelConfig> = {}, stored: Recor
     navigation: { addEventListener: (_type: string, listener: (typeof listeners)[number]) => listeners.push(listener) },
     fetch: async (input: unknown, init?: RequestInit) => {
       sent.push({ input, init })
-      return Response.json({ cart: cart(init) })
+      return Response.json({ cart: await cart(init) })
     },
   }
   for (const [name, value] of Object.entries(fakes)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
@@ -125,19 +125,43 @@ test('a adição junta o pedido ao que o checkout respondeu de cada SKU', () => 
   ])
   assert.deepEqual(addedItems('não é json', cart), [])
   assert.deepEqual(addedItems(body, null), [])
+  assert.equal(addedItems('{"product_option_id":[90]}', { items: [{ ...cart.items[1], quantity: 3 }] })[0].quantity, 1)
 })
 
-test('a remoção é o que estava no carrinho e não voltou, com o kit inteiro', () => {
-  const line = (id: number, quantity: number) => ({ id, product_id: id, product_option_id: id * 10, name: `Item ${id}`, price: '10.00', quantity })
-  const before = { items: [line(1, 2), line(2, 1), line(3, 1)] }
+test('a remoção é o que estava no carrinho e não voltou, com o kit inteiro, e só o "compre junto" é combo', () => {
+  const line = (id: number, quantity: number, kit_id: number | null = null) => ({ id, product_id: id, product_option_id: id * 10, name: `Item ${id}`, price: '10.00', quantity, kit_id })
+  const kit = removal({ items: [line(1, 2), line(2, 1), line(3, 1)] }, { items: [line(1, 2)] })
   assert.deepEqual(
-    removedItems(before, { items: [line(1, 2)] }).map(({ sku, quantity }) => [sku, quantity]),
+    kit?.items.map(({ sku, quantity }) => [sku, quantity]),
     [
       [20, 1],
       [30, 1],
     ],
   )
-  assert.deepEqual(removedItems(null, { items: [] }), [])
+  assert.equal(kit?.combo, false)
+  assert.equal(removal({ items: [line(1, 1), line(2, 1, 9), line(3, 1, 9)] }, { items: [line(1, 1)] })?.combo, true)
+  assert.equal(removal(null, { items: [] }), null)
+})
+
+test('a resposta de uma leitura antiga não volta o carrinho para antes da remoção', async () => {
+  let release = () => {}
+  const late = new Promise<void>((resolve) => (release = resolve))
+  const line = (id: number) => ({ id, product_id: id, product_option_id: id * 10, name: `Item ${id}`, price: '10.00', quantity: 1 })
+  const carts = { full: { items: [line(1), line(2)], prices: { total: '20.00' } }, left: { items: [line(1)], prices: { total: '10.00' } } }
+  const page = visit('https://loja.example/', { ana: 'https://cdn.example/ana', checkout: 'https://pay.example/cart?store_token=t' }, {}, '', (init) =>
+    init?.method === 'DELETE' ? carts.left : late.then(() => carts.full),
+  )
+  const reading = fetch('https://pay.example/cart/json?cart_token=x')
+  await fetch(`${CART}/2/delete`, { method: 'DELETE', body: '{}' })
+  release()
+  await reading
+  await new Promise((resolve) => setTimeout(resolve))
+  page.navigate('https://pay.example/cart?store_token=t&cart_token=x')
+  const leaving = (globalThis as any).ana.queue.filter((entry: IArguments) => entry[1] === 'store-to-checkout')
+  assert.deepEqual(
+    leaving.map((entry: IArguments) => entry[2].cart.items.map((item: { name: string }) => item.name)),
+    [['Item 1']],
+  )
 })
 
 test('a página de produto deixa o google_tag_params do remarketing antes das tags', () => {
