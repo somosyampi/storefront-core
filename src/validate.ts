@@ -454,7 +454,8 @@ export function validateConfig(theme: Theme, config: unknown): Problem[] {
   for (const [page, value] of Object.entries(isObject(config.pages) ? config.pages : {})) {
     const report = reporter(`pages/${page}.json`)
     if (!PAGES.includes(page as PageKind)) report('', `página desconhecida: use ${PAGES.join(', ')}`)
-    else if (!theme.templates[page as PageKind]) report('', 'o tema não tem modelo de busca: a busca segue a configuração da vitrine')
+    else if (!theme.templates[page as PageKind])
+      report('', page === 'landing' ? 'o tema não desenha landing page: falta o templates/landing.json' : 'o tema não tem modelo de busca: a busca segue a configuração da vitrine')
     else checkSections(theme.sections, page as PageKind, value, report, 'store', theme.templates[page as PageKind] as Template)
   }
   if (config.groups !== undefined && !isObject(config.groups)) problems.push({ file: 'groups', path: '', message: 'esperava um objeto com uma entrada por grupo' })

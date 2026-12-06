@@ -470,6 +470,11 @@ test('o modelo da landing page é opcional; com ele, o tema ganha o kit, e o mod
   has(problems, 'templates/landing.json', 'sections[4].type', /no máximo 1/)
 })
 
+test('sem o modelo da landing page, a configuração dela é recusada com o motivo dela', () => {
+  const problems = validateConfig(eleganzio(), { pages: { landing: { sections: [] } } })
+  assert.deepEqual(problems.map(({ file, message }) => [file, message]), [['pages/landing.json', 'o tema não desenha landing page: falta o templates/landing.json']])
+})
+
 test('o tema não declara seção do kit, nem seção fixa na landing page', () => {
   const problems = broken((theme) => {
     theme.sections['kit-offer'] = { name: 'Compra', pages: ['landing'], settings: [] }
