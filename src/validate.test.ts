@@ -490,8 +490,9 @@ test('data e hora levam o fuso, e a loja pode deixá-las vazias', () => {
   theme.sections.timer = { name: 'Contagem', pages: ['home'], settings: [{ id: 'ends_at', type: 'datetime', label: 'Fim' }] }
   assert.deepEqual(validateTheme(theme), [])
   const ends = (value: unknown) => validateConfig(theme, { pages: { home: { sections: [{ id: 'timer', type: 'timer', settings: { ends_at: value } }] } } })
-  for (const value of ['2026-12-24T23:59:00-03:00', '2026-12-24T23:59-03:00', '2026-12-25T02:59:00.000Z', null]) assert.deepEqual(ends(value), [], String(value))
-  for (const value of ['2026-12-24T23:59:00', '2026-12-24 23:59:00-03:00', '24/12/2026 23:59', '2026-13-01T00:00:00Z', '2026-12-24T24:00:00Z', 1766631540000, ''])
+  for (const value of ['2026-12-24T23:59:00-03:00', '2026-12-24T23:59-03:00', '2026-12-25T02:59:00.000Z', '2028-02-29T12:00:00Z', '2000-02-29T12:00:00Z', null])
+    assert.deepEqual(ends(value), [], String(value))
+  for (const value of ['2026-12-24T23:59:00', '2026-12-24 23:59:00-03:00', '24/12/2026 23:59', '2026-13-01T00:00:00Z', '2026-12-24T24:00:00Z', '2026-02-29T12:00:00Z', '2100-02-29T12:00:00Z', '2026-02-30T12:00:00Z', '2026-04-31T12:00:00Z', 1766631540000, ''])
     has(ends(value), 'pages/home.json', 'sections[0].settings.ends_at', /fuso/)
   theme.sections.timer.settings[0].default = '2026-12-24T23:59:00-03:00'
   has(validateTheme(theme), 'sections/timer/schema.json', 'settings[0].default', /não usa/)

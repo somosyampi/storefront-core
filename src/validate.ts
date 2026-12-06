@@ -18,7 +18,8 @@ export const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, ri
 export const LINK = /^(\/(?![/\\])|https:\/\/[^\s/\\?#@:])\S*(?![\s\S])/
 export const COLOR = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\s\S])/
 export const SECTION_ID = /^[a-z0-9][a-z0-9-]{0,63}(?![\s\S])/
-export const DATETIME = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)(?![\s\S])/
+const DAY = String.raw`\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|02-(?:0[1-9]|1\d|2[0-8]))|(?:\d\d(?:0[48]|[2468][048]|[13579][26])|(?:[02468][048]|[13579][26])00)-02-29`
+export const DATETIME = new RegExp(String.raw`^(?:${DAY})T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)(?![\s\S])`)
 const PLAIN = 'texto puro e não vazio: o schema não aceita < nem >'
 const STORE_ONLY = 'o tema não conhece os dados da loja: este campo fica para o lojista'
 
@@ -123,7 +124,7 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
     case 'color':
       return typeof value === 'string' && COLOR.test(value) ? null : 'esperava uma cor hexadecimal, como #171614'
     case 'datetime':
-      return value === null || (typeof value === 'string' && DATETIME.test(value) && Number.isFinite(Date.parse(value))) ? null : 'esperava data e hora com fuso, como 2026-12-24T23:59:00-03:00'
+      return value === null || (typeof value === 'string' && DATETIME.test(value)) ? null : 'esperava data e hora com fuso, como 2026-12-24T23:59:00-03:00'
     case 'image':
       return isImage(value, mode) ? null : `esperava uma imagem de ${IMAGE_HOSTS.join(' ou ')}`
     case 'category':

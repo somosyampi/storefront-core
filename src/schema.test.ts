@@ -151,6 +151,8 @@ test('a landing page entra no schema com o kit, e o schema aceita e recusa o mes
     [offer, countdown('2026-12-24T23:59:00-03:00'), { id: 'perguntas', type: 'kit-faq', settings: { items: [{ question: 'Tem garantia?', answer: paragraph({ text: 'Sim' }) }] } }],
     [countdown(null)],
     [countdown('2026-12-24T23:59:00')],
+    [countdown('2026-02-29T23:59:00-03:00')],
+    [countdown('2028-02-29T23:59:00-03:00')],
     [countdown('2026-12-24T23:59:00-03:00\n')],
     [offer, { ...offer, id: 'compra-2' }],
     [{ ...offer, settings: { after_add: 'drawer' } }],
