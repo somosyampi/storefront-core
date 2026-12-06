@@ -8,7 +8,7 @@ const PERSONAL = ['utm_name', 'utm_email']
 const UTMS_MAX_AGE = 30 * 24 * 60 * 60 * 1000
 
 type CheckoutItem = {
-  id?: number
+  id: number
   product_id: number
   product_option_id: number
   name: string
