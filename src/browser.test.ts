@@ -181,6 +181,7 @@ test('a remoção sai do carrinho que o checkout mostrou antes, e a ida ao check
     init?.method === 'DELETE' ? carts.left : carts.full,
   )
   await fetch('https://pay.example/cart/json?cart_token=x')
+  await new Promise((resolve) => setTimeout(resolve))
   await fetch(`${CART}/2/delete`, { method: 'DELETE', body: '{}' })
   await new Promise((resolve) => setTimeout(resolve))
   page.navigate('https://loja.example/bolsas')
@@ -199,6 +200,49 @@ test('a remoção sai do carrinho que o checkout mostrou antes, e a ida ao check
     ['remove-from-cart', { ...base, product: { ...item(2), amount: 10 } }],
     ['store-to-checkout', { ...base, cart: { amount: 10, items: [{ ...item(1), amount: 10 }] } }],
   ])
+})
+
+test('a leitura que cruza uma mudança e a resposta de uma mudança mais antiga não trocam o carrinho guardado nem a remoção', async () => {
+  const line = (id: number) => ({ id, product_id: id, product_option_id: id * 10, name: `Item ${id}`, price: '10.00', quantity: 1 })
+  const answers: object[] = []
+  const releases: (() => void)[] = []
+  const later = () => {
+    const cart = answers.shift()!
+    return new Promise<object>((resolve) => releases.push(() => resolve(cart)))
+  }
+  const page = visit('https://loja.example/', { ana: 'https://cdn.example/ana', checkout: 'https://pay.example/cart?store_token=t' }, {}, '', later)
+  const settle = () => new Promise((resolve) => setTimeout(resolve))
+  const answer = async (request: Promise<Response>) => {
+    releases.shift()!()
+    await request
+    await settle()
+  }
+  const sent = (name: string) => (globalThis as any).ana.queue.filter((entry: IArguments) => entry[1] === name).map((entry: IArguments) => entry[2])
+  const leaving = () => {
+    page.navigate('https://pay.example/cart?store_token=t&cart_token=x')
+    return sent('store-to-checkout').at(-1).cart.items.map((item: { name: string }) => item.name)
+  }
+
+  answers.push({ items: [line(1), line(2)] })
+  await answer(fetch('https://pay.example/cart/json?cart_token=x'))
+  answers.push({ items: [line(1)] }, { items: [line(1), line(2)] })
+  const removing = fetch(`${CART}/2/delete`, { method: 'DELETE', body: '{}' })
+  const reading = fetch('https://pay.example/cart/json?cart_token=x')
+  await answer(removing)
+  await answer(reading)
+  assert.deepEqual(leaving(), ['Item 1'])
+
+  answers.push({ items: [] }, { items: [line(3)] })
+  const removingFirst = fetch(`${CART}/1/delete`, { method: 'DELETE', body: '{}' })
+  const adding = fetch(CART, { method: 'POST', body: '{"product_option_id":[30],"quantity":[1]}' })
+  releases.splice(0, 2).reverse().forEach((release) => release())
+  await Promise.all([removingFirst, adding])
+  await settle()
+  assert.deepEqual(
+    sent('remove-from-cart').map((event: { product: { name: string } }) => event.product.name),
+    ['Item 2', 'Item 1'],
+  )
+  assert.deepEqual(leaving(), ['Item 3'])
 })
 
 test('sem a Navigation API, a ida ao checkout vem do aviso do botão; com ela, o aviso não conta de novo', () => {

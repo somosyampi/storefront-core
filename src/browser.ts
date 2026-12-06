@@ -149,6 +149,7 @@ function watchCart(cart: string, { utms, recommendation }: Visit, emit: (event: 
   let last: CheckoutCart | null = null
   let requests = 0
   let newest = 0
+  let changes = 0
 
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : null
@@ -166,15 +167,22 @@ function watchCart(cart: string, { utms, recommendation }: Visit, emit: (event: 
     const adding = changing && method === 'POST' && url.pathname === items.pathname
     const recommended = adding && recommendation ? { has_recomm: true, item_metadata: [{ recomm_id: Number(recommendation) || recommendation }] } : {}
     const sent = changing ? withFields(body, { ...campaign, ...recommended }) : null
-    const order = ++requests
+    const mutation = method !== 'GET' && method !== 'HEAD'
+    if (mutation) changes++
+    const [order, at, before] = [++requests, changes, last]
     const response = original(input, sent === null ? init : { ...init, body: sent })
     response
-      .then((answer) => (answer.ok ? answer.clone().json() : null))
+      .then((answer) => {
+        if (mutation) changes++
+        return answer.ok ? answer.clone().json() : null
+      })
       .then((data: { cart?: CheckoutCart; error?: unknown } | null) => {
         if (!data?.cart || data.error) return
-        const before = last
-        // A resposta de um pedido mais antigo que chega depois traz um carrinho que já mudou.
-        if (order > newest) [last, newest] = [data.cart, order]
+        // A leitura que cruzou uma mudança e a resposta de uma mudança mais antiga trazem um carrinho que já mudou.
+        if (mutation ? order > newest : at === changes) {
+          last = data.cart
+          if (mutation) newest = order
+        }
         if (adding && sent !== null) {
           const added = addedItems(sent, data.cart)
           if (added.length) emit({ type: 'add_to_cart', items: added, combo: isCombo(sent) })
