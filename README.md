@@ -42,6 +42,8 @@ O build lê do tema:
 
 - `theme.json`, `config/`, `templates/` e `groups/`: o contrato, em JSON;
 - `sections/<nome>/`: o `schema.json` e, opcional, o `index.tsx` com o HTML da seção;
+- `templates/landing.json`, opcional: com ele, o tema desenha a landing page, e cada seção do kit de
+  conversão (`sections/kit-*/`) leva só o `index.tsx`, porque o schema dela vem do núcleo;
 - `src/index.tsx`, o Worker, e `src/client.tsx`, o navegador, que registra as ilhas;
 - `src/island.tsx`, que embrulha as ilhas no Worker, e `src/shims/`, os `next/*` do store-components;
 - `public/`, só com pastas e arquivos, sem links, que vai para os assets e guarda as imagens do
@@ -55,6 +57,24 @@ o núcleo está instalado. O `package.json`, o `tsconfig.json` e o `jsconfig.jso
 build: ele acha os arquivos do tema pelo caminho, com ou sem a extensão, ou pelo `index` da pasta.
 
 Com `--asset-base`, os endereços dos arquivos do tema saem nessa base, e não em `/_yampi/tema/`.
+
+## Landing page
+
+A landing page é a página de venda de um produto, em `/pages/{slug}`. Ela é da loja, e não do tema:
+o documento dela (`Landing`, em `theme`) leva as seções e as configurações da página, e qualquer tema
+com `templates/landing.json` a desenha.
+
+- `templates/landing.json` é a composição com que uma landing page nova começa, sem seção fixa.
+- O kit de conversão (`kit`) reúne as seções que todo tema com landing page desenha, com o schema do
+  núcleo: `kit-offer`, `kit-countdown`, `kit-visitors`, `kit-combos`, `kit-reviews`, `kit-guarantees`,
+  `kit-faq` e `kit-story`. O tema escreve o `index.tsx` de cada uma, com os componentes do
+  store-components, e o build recusa o tema que deixa alguma de fora.
+- Uma seção do tema também vale na landing page quando leva `landing` em `pages`.
+- `assembleLanding` monta a página com as seções da landing page, sem cabeçalho nem rodapé até ela
+  pedir. Num tema sem `templates/landing.json`, monta a página do produto.
+- `manual`, no schema de uma seção, é o aviso que o editor mostra com ela na página: o número dela é
+  do lojista, e não um dado da loja.
+- O kit só cresce: campo novo entra com padrão, e tirar ou renomear um campo pede um tipo novo.
 
 ## Desenvolvimento
 

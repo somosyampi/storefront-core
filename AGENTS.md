@@ -28,6 +28,8 @@ nele.
   contrato, o schema e o manifesto.
 - `src/sections.ts`: as props de uma seção e o registro das seções, que o build troca pelo de
   `sections/*/index.tsx` do tema.
+- `src/kit.ts`: as seções do kit de conversão da landing page, que o núcleo põe no contrato do tema
+  com `templates/landing.json`.
 - `src/fixtures.test.ts`: o tema e a loja de exemplo dos testes.
 - `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 
