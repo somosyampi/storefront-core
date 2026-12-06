@@ -7,6 +7,7 @@ import { after, test } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { buildTheme } from './build.ts'
 import { eleganzio } from './fixtures.test.ts'
+import { KIT } from './kit.ts'
 import { MODEL_VERSION } from './model.ts'
 import { configSchema } from './schema.ts'
 
@@ -167,6 +168,44 @@ test('o build registra as seções que têm index.tsx, e a que só tem schema.js
   await buildTheme({ root, out })
   const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
   assert.equal(await (await worker.fetch()).text(), 'hero|<hero data-id="h1">1true</hero>')
+})
+
+test('com a landing page, o contrato e o schema levam o kit, e o tema desenha todas as seções dele', async () => {
+  const landing = (files: Record<string, string>) => {
+    files['templates/landing.json'] = JSON.stringify({ sections: [{ id: 'compra', type: 'kit-offer' }] })
+    for (const type of Object.keys(KIT)) files[`sections/${type}/index.tsx`] = `export default () => '${type}'\n`
+    files['src/index.tsx'] = "import { sections } from '@yampi/storefront-core/sections'\nexport default { fetch: () => new Response(Object.keys(sections).join()) }\n"
+  }
+  const out = join(temp, 'saida-landing')
+  await buildTheme({ root: theme('landing', landing), out })
+  const contract = JSON.parse(readFileSync(join(out, 'contract.json'), 'utf8'))
+  assert.deepEqual(Object.keys(contract.sections), [...Object.keys(eleganzio().sections).sort(), ...Object.keys(KIT)])
+  assert.deepEqual(contract.sections['kit-countdown'], KIT['kit-countdown'])
+  assert.ok(JSON.parse(readFileSync(join(out, 'schema.json'), 'utf8')).properties.pages.properties.landing)
+  const { default: worker } = await import(pathToFileURL(join(out, 'worker.js')).href)
+  assert.equal(await (await worker.fetch()).text(), Object.keys(KIT).join())
+
+  const incomplete = theme('landing-sem-kit', (files) => {
+    landing(files)
+    delete files['sections/kit-faq/index.tsx']
+    delete files['sections/kit-story/index.tsx']
+  })
+  const message = (type: string) => `sections/${type}/index.tsx: o tema com templates/landing.json desenha todas as seções do kit de conversão`
+  await assert.rejects(buildTheme({ root: incomplete, out: join(temp, 'saida-sem-kit') }), { message: [message('kit-faq'), message('kit-story')].join('\n') })
+
+  const own = theme('landing-com-schema', (files) => {
+    landing(files)
+    files['sections/kit-faq/schema.json'] = JSON.stringify(KIT['kit-faq'])
+  })
+  await assert.rejects(buildTheme({ root: own, out: join(temp, 'saida-kit-proprio') }), { message: 'sections/kit-faq/schema.json: o schema das seções do kit vem do núcleo, e a pasta leva só o index.tsx' })
+})
+
+test('sem a landing page, o kit não entra, e a pasta de uma seção dele não é lida', async () => {
+  const out = join(temp, 'saida-sem-landing')
+  await buildTheme({ root: theme('sem-landing', (files) => (files['sections/kit-faq/index.tsx'] = "export default () => 'kit-faq'\n")), out })
+  const contract = JSON.parse(readFileSync(join(out, 'contract.json'), 'utf8'))
+  assert.deepEqual(Object.keys(contract.sections), Object.keys(eleganzio().sections).sort())
+  assert.equal(contract.templates.landing, undefined)
 })
 
 test('a diretiva das ilhas vale depois dos comentários do topo, sem demora num arquivo cheio deles, e comentada não vale', async () => {
