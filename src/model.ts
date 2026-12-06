@@ -80,7 +80,7 @@ export type ProductPage = {
 
 export type ContentPage = { name: string; html: string }
 
-export type LandingPage = { id: number; slug: string }
+export type LandingPage = { id: string; slug: string }
 
 export type ImageValue = { url: string; alt: string }
 export type CategoryValue = { id: number; name: string; slug: string }
