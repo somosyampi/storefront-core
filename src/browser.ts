@@ -190,15 +190,16 @@ function watchCart(cart: string, { utms, recommendation }: Visit, emit: (event: 
   return () => ({ items: (last?.items ?? []).map((item) => toItem(item)), total: last?.prices ? Number(last.prices.total) : undefined })
 }
 
-// ponytail: só onde o navegador tem a Navigation API; sem ela, o store-to-checkout não sai. Para ampliar, a sacola avisa a ida ao checkout.
+// Sem a Navigation API, a ida ao checkout só se vê pelo aviso que o botão dá antes de sair.
 function watchCheckout(checkout: string, leaving: () => void) {
+  if (!host.navigation) return addEventListener('yampi:checkout', leaving)
   let target: URL
   try {
     target = new URL(checkout)
   } catch {
     return
   }
-  host.navigation?.addEventListener('navigate', ({ destination }: { destination: { url: string } }) => {
+  host.navigation.addEventListener('navigate', ({ destination }: { destination: { url: string } }) => {
     const url = new URL(destination.url)
     if (url.origin === target.origin && url.pathname === target.pathname) leaving()
   })

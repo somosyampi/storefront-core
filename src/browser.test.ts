@@ -8,11 +8,12 @@ const DAY = 24 * 60 * 60 * 1000
 
 const BAG = { items: [{ product_id: 7, product_option_id: 70, name: 'Bolsa', price: '10' }] }
 
-function visit(address: string, config: Partial<PixelConfig> = {}, stored: Record<string, string> = {}, cookie = '', cart = (_init?: RequestInit): object | Promise<object> => BAG) {
+function visit(address: string, config: Partial<PixelConfig> = {}, stored: Record<string, string> = {}, cookie = '', cart = (_init?: RequestInit): object | Promise<object> => BAG, navigates = true) {
   const storage = new Map(Object.entries(stored))
   const sent: { input: unknown; init?: RequestInit }[] = []
   const beacons: URLSearchParams[] = []
   const listeners: ((event: { destination: { url: string } }) => void)[] = []
+  const events = new EventTarget()
   const fakes = {
     window: globalThis,
     location: new URL(address),
@@ -23,7 +24,9 @@ function visit(address: string, config: Partial<PixelConfig> = {}, stored: Recor
     dataLayer: [],
     ana: undefined,
     google_tag_params: undefined,
-    navigation: { addEventListener: (_type: string, listener: (typeof listeners)[number]) => listeners.push(listener) },
+    navigation: navigates ? { addEventListener: (_type: string, listener: (typeof listeners)[number]) => listeners.push(listener) } : undefined,
+    addEventListener: events.addEventListener.bind(events),
+    dispatchEvent: events.dispatchEvent.bind(events),
     fetch: async (input: unknown, init?: RequestInit) => {
       sent.push({ input, init })
       return Response.json({ cart: await cart(init) })
@@ -196,4 +199,18 @@ test('a remoção sai do carrinho que o checkout mostrou antes, e a ida ao check
     ['remove-from-cart', { ...base, product: { ...item(2), amount: 10 } }],
     ['store-to-checkout', { ...base, cart: { amount: 10, items: [{ ...item(1), amount: 10 }] } }],
   ])
+})
+
+test('sem a Navigation API, a ida ao checkout vem do aviso do botão; com ela, o aviso não conta de novo', () => {
+  const config = { ana: 'https://cdn.example/ana', checkout: 'https://pay.example/cart?store_token=t' }
+  const leaving = () => (globalThis as any).ana.queue.filter((entry: IArguments) => entry[1] === 'store-to-checkout').length
+
+  visit('https://loja.example/', config, {}, '', undefined, false)
+  dispatchEvent(new Event('yampi:checkout'))
+  assert.equal(leaving(), 1)
+
+  const page = visit('https://loja.example/', config)
+  dispatchEvent(new Event('yampi:checkout'))
+  page.navigate('https://pay.example/cart?store_token=t&cart_token=x')
+  assert.equal(leaving(), 1)
 })

@@ -29,7 +29,9 @@ Cada arquivo de `src/` é um caminho do pacote, como `@yampi/storefront-core/rou
   `validateConfig`) e o JSON Schema da configuração de uma loja (`configSchema`), que a plataforma usa;
 - `assemble`: as seções de uma página, com os valores da loja e os dados que o `Loader` lê;
 - `sections`: as props de uma seção (`SectionProps`) e o registro das seções do tema;
-- `pixels` e `browser`: o script da plataforma no navegador (`start`): sessão, UTMs, pixels, Ana e Konduto;
+- `pixels` e `browser`: o script da plataforma no navegador (`start`): sessão, UTMs, pixels, Ana e Konduto.
+  Um botão de checkout próprio do tema dispara `yampi:checkout` na `window` antes de sair, como a sacola
+  do store-components: é por esse aviso que a ida ao checkout conta onde o navegador não tem a Navigation API;
 - `build`: o build do tema, que o binário roda.
 
 ## Build de um tema
