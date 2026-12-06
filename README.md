@@ -65,6 +65,7 @@ o documento dela (`Landing`, em `theme`) leva as seções e as configurações d
 com `templates/landing.json` a desenha.
 
 - `templates/landing.json` é a composição com que uma landing page nova começa, sem seção fixa.
+- Sem landing page com o slug pedido, a plataforma responde `/pages/{slug}` como a categoria `pages/{slug}`, como antes: o endereço de uma subcategoria de `pages` não muda.
 - O kit de conversão (`kit`) reúne as seções que todo tema com landing page desenha, com o schema do
   núcleo: `kit-offer`, `kit-countdown`, `kit-visitors`, `kit-combos`, `kit-reviews`, `kit-guarantees`,
   `kit-faq` e `kit-story`. O tema escreve o `index.tsx` de cada uma, com os componentes do
