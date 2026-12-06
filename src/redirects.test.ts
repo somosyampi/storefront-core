@@ -20,6 +20,6 @@ test('a chave e a tag saem do caminho comparado', async () => {
 })
 
 test('só as páginas consultam os redirecionamentos', () => {
-  for (const kind of ['home', 'product', 'page', 'category'] as const) assert.ok(REDIRECTED.has(kind))
+  for (const kind of ['home', 'product', 'page', 'landing', 'category'] as const) assert.ok(REDIRECTED.has(kind))
   for (const kind of ['product-json', 'sitemap', 'mcp'] as const) assert.ok(!REDIRECTED.has(kind))
 })

@@ -1,3 +1,4 @@
+import { KIT, KIT_PREFIX } from './kit.ts'
 import { MODEL_VERSION } from './model.ts'
 import { DIRECTIVES, GROUPS, IMAGE_HOSTS, PAGES, allows, isGroup, type Directive, type PageKind, type Place, type SectionSchema, type Setting, type Template, type Theme } from './theme.ts'
 
@@ -17,6 +18,7 @@ export const LENGTH: Record<string, number> = { text: 5_000, textarea: 5_000, ri
 export const LINK = /^(\/(?![/\\])|https:\/\/[^\s/\\?#@:])\S*(?![\s\S])/
 export const COLOR = /^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})(?![\s\S])/
 export const SECTION_ID = /^[a-z0-9][a-z0-9-]{0,63}(?![\s\S])/
+export const DATETIME = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d{1,3})?)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)(?![\s\S])/
 const PLAIN = 'texto puro e não vazio: o schema não aceita < nem >'
 const STORE_ONLY = 'o tema não conhece os dados da loja: este campo fica para o lojista'
 
@@ -30,6 +32,7 @@ const KEYS: Record<Setting['type'], string[]> = {
   select: ['options', 'default', 'display', 'css'],
   color: ['default', 'css'],
   url: ['default'],
+  datetime: [],
   image: [],
   category: [],
   product: [],
@@ -119,6 +122,8 @@ function invalid(setting: Setting, value: unknown, mode: Mode = 'store'): string
       return Array.isArray(setting.options) && setting.options.some((option) => option?.value === value) ? null : 'esperava o valor de uma das opções'
     case 'color':
       return typeof value === 'string' && COLOR.test(value) ? null : 'esperava uma cor hexadecimal, como #171614'
+    case 'datetime':
+      return value === null || (typeof value === 'string' && DATETIME.test(value) && Number.isFinite(Date.parse(value))) ? null : 'esperava data e hora com fuso, como 2026-12-24T23:59:00-03:00'
     case 'image':
       return isImage(value, mode) ? null : `esperava uma imagem de ${IMAGE_HOSTS.join(' ou ')}`
     case 'category':
@@ -368,13 +373,18 @@ export function validateTheme(theme: ThemeFiles): Problem[] {
   for (const [type, schema] of Object.entries(isObject(theme.sections) ? theme.sections : {})) {
     const report = reporter(`sections/${type}/schema.json`)
     if (!/^[a-z][a-z0-9-]{0,63}$/.test(type)) report('', 'a pasta dá nome ao tipo: até 64 letras minúsculas, números e -')
+    if (type.startsWith(KIT_PREFIX)) {
+      report('', `${KIT_PREFIX} é o prefixo das seções do kit de conversão, que vêm do núcleo`)
+      continue
+    }
     if (!isObject(schema)) {
       report('', 'esperava um objeto')
       continue
     }
-    for (const key of unknownKeys(schema, ['name', 'icon', 'pages', 'groups', 'limit', 'static', 'settings'])) report(key, 'a seção não usa esta chave')
+    for (const key of unknownKeys(schema, ['name', 'icon', 'pages', 'groups', 'limit', 'static', 'manual', 'settings'])) report(key, 'a seção não usa esta chave')
     if (!isPlain(schema.name)) report('name', PLAIN)
     if ('icon' in schema && (typeof schema.icon !== 'string' || !/^[a-z0-9-]+$/.test(schema.icon))) report('icon', 'esperava o nome de um ícone, como grid')
+    if ('manual' in schema && (!isPlain(schema.manual) || !fits(schema.manual, 300))) report('manual', 'esperava um aviso de até 300 caracteres em texto puro')
     const pages = Array.isArray(schema.pages) && schema.pages.every((page) => PAGES.includes(page))
     const groups = !('groups' in schema) || (Array.isArray(schema.groups) && schema.groups.every((group) => isGroup(group)))
     if (!pages) report('pages', `esperava páginas entre ${PAGES.join(', ')}`)
@@ -383,6 +393,8 @@ export function validateTheme(theme: ThemeFiles): Problem[] {
     if (pages && groups && !placed) report('pages', 'a seção precisa valer em alguma página ou grupo')
     if ('limit' in schema && !isCount(schema.limit, MAX_SECTIONS)) report('limit', `de 1 a ${MAX_SECTIONS}`)
     if ('static' in schema && typeof schema.static !== 'boolean') report('static', 'esperava verdadeiro ou falso')
+    else if (schema.static === true && pages && (schema.pages as unknown[]).includes('landing'))
+      report('static', 'a landing page não leva seção fixa: ela precisa caber em qualquer tema')
     checkSettings(schema.settings, report, 'settings')
     if (placed && Array.isArray(schema.settings))
       sections[type] = {
@@ -393,7 +405,9 @@ export function validateTheme(theme: ThemeFiles): Problem[] {
       } as SectionSchema
   }
 
-  for (const page of PAGES) if (page !== 'search' && !Object.hasOwn(templates, page)) problems.push({ file: `templates/${page}.json`, path: '', message: 'falta o modelo desta página' })
+  if (Object.hasOwn(templates, 'landing')) Object.assign(sections, KIT)
+
+  for (const page of PAGES) if (page !== 'search' && page !== 'landing' && !Object.hasOwn(templates, page)) problems.push({ file: `templates/${page}.json`, path: '', message: 'falta o modelo desta página' })
   for (const [page, template] of Object.entries(templates)) {
     const report = reporter(`templates/${page}.json`)
     if (!PAGES.includes(page as PageKind)) report('', `página desconhecida: use ${PAGES.join(', ')}`)

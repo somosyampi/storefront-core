@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import Ajv2020 from 'ajv/dist/2020.js'
 import { eleganzio, store } from './fixtures.test.ts'
+import { KIT } from './kit.ts'
 import { configSchema } from './schema.ts'
-import { validateConfig, validateTheme } from './validate.ts'
+import { DATETIME, validateConfig, validateTheme } from './validate.ts'
 
 const check = new Ajv2020({ allowUnionTypes: true }).compile(configSchema(eleganzio()))
 const both = (change: (config: any) => void) => {
@@ -137,4 +138,28 @@ test('os matchers de contains ficam abertos e levam o tipo, que a plataforma lê
   }
   const sections = [{ id: 'aviso', type: 'notice', settings: { text: 'Oi' } }, { id: 'topo', type: 'header', settings: { sticky: true }, hidden: false }]
   assert.equal(new Ajv2020({ allowUnionTypes: true }).compile(schema)({ groups: { header: { sections } } }), true)
+})
+
+test('a landing page entra no schema com o kit, e o schema aceita e recusa o mesmo que o validador', () => {
+  const theme = eleganzio()
+  theme.templates.landing = { sections: [{ id: 'compra', type: 'kit-offer' }] }
+  const contract = { ...theme, sections: { ...theme.sections, ...KIT } }
+  const accept = new Ajv2020({ allowUnionTypes: true }).compile(configSchema(contract))
+  const offer = { id: 'compra', type: 'kit-offer', settings: { button: 'Quero', after_add: 'cart', low_stock: 5 } }
+  const countdown = (ends_at: unknown) => ({ id: 'contagem', type: 'kit-countdown', settings: { mode: 'date', ends_at } })
+  const cases = [
+    [offer, countdown('2026-12-24T23:59:00-03:00'), { id: 'perguntas', type: 'kit-faq', settings: { items: [{ question: 'Tem garantia?', answer: paragraph({ text: 'Sim' }) }] } }],
+    [countdown(null)],
+    [countdown('2026-12-24T23:59:00')],
+    [countdown('2026-12-24T23:59:00-03:00\n')],
+    [offer, { ...offer, id: 'compra-2' }],
+    [{ ...offer, settings: { after_add: 'drawer' } }],
+    [{ id: 'pessoas', type: 'kit-visitors', settings: { min: 0 } }],
+    [{ id: 'hero', type: 'hero' }],
+  ]
+  for (const sections of cases) {
+    const config = { pages: { landing: { sections } } }
+    assert.equal(accept(config), validateConfig(contract, config).length === 0, JSON.stringify(sections))
+  }
+  assert.equal(new RegExp(DATETIME.source, 'm').test('2026-12-24T23:59:00-03:00\n'), false)
 })

@@ -25,6 +25,7 @@ export type Route =
   | { kind: 'collection'; slug: string }
   | { kind: 'upload' }
   | { kind: 'promotion'; slug: string }
+  | { kind: 'landing'; slug: string }
   | { kind: 'category'; slug: string }
   | { kind: 'track' }
   | { kind: 'view-session' }
@@ -55,6 +56,7 @@ const GET: Rule[] = [
   MCP_REJECTED,
   [/^\/([^/]+)\/l$/, (slug) => ({ kind: 'collection', slug })],
   [/^\/promocoes\/([^/]+)$/, (slug) => ({ kind: 'promotion', slug })],
+  [/^\/pages\/([^/]+)$/, (slug) => ({ kind: 'landing', slug })],
   [/^\/(.*)$/s, (slug) => ({ kind: 'category', slug })],
 ]
 

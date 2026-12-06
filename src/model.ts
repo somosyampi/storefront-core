@@ -80,6 +80,8 @@ export type ProductPage = {
 
 export type ContentPage = { name: string; html: string }
 
+export type LandingPage = { id: number; slug: string }
+
 export type ImageValue = { url: string; alt: string }
 export type CategoryValue = { id: number; name: string; slug: string }
 export type CollectionValue = { id: number; name: string; slug: string; products: CardProduct[] }
@@ -99,6 +101,7 @@ export type Model = {
   | { page: 'listing'; listing: ListingPage }
   | { page: 'home' }
   | { page: 'product'; product: ProductPage }
+  | { page: 'landing'; product: ProductPage; landing: LandingPage }
   | { page: 'content'; content: ContentPage }
   | { page: 'search-empty'; popular?: string[] }
   | { page: 'not-found' }

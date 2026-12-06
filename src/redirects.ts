@@ -1,6 +1,6 @@
 import { decode, type Route } from './routes.ts'
 
-export const REDIRECTED = new Set<Route['kind']>(['home', 'product', 'cookie-policy', 'page', 'search', 'collection', 'promotion', 'category'])
+export const REDIRECTED = new Set<Route['kind']>(['home', 'product', 'cookie-policy', 'page', 'search', 'collection', 'promotion', 'landing', 'category'])
 
 export const redirectPath = (pathname: string) => decode(pathname).replace(/^\/+|\/+$/g, '').toLowerCase()
 
