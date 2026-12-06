@@ -7,13 +7,13 @@ type Service = 'facebook' | 'google' | 'tiktok' | 'pinterest' | 'kwai' | 'tabool
 export type Pixel = { id: number; pixel_id: string; facebook_type?: string | null }
 export type Pixels = Partial<Record<Service, Pixel[]>>
 
-export type Item = { product: number; sku: number; name: string; price: number; quantity: number; code?: string; brand?: string; category?: string }
+export type Item = { product: number; sku: number; name: string; price: number; quantity: number; code?: string; brand?: string; category?: string; discount?: boolean }
 
 export type PixelPage =
   | { kind: 'home' | 'other' }
-  | { kind: 'product'; item: Item }
-  | { kind: 'category' | 'collection' | 'promotion'; name: string; items: Item[] }
-  | { kind: 'search'; term: string; items: Item[] }
+  | { kind: 'product'; item: Item; reviews?: number; questions?: number }
+  | { kind: 'category' | 'collection' | 'promotion'; name: string; items: Item[]; path?: string }
+  | { kind: 'search'; term: string; items: Item[]; total?: number }
 
 export type PixelConfig = {
   store: { id: number; alias: string }
@@ -25,10 +25,18 @@ export type PixelConfig = {
   konduto?: string
   events?: string
   cart: string
+  checkout?: string
+  skipCart?: boolean
   page: PixelPage
 }
 
-export type PixelEvent = { type: 'page'; page: PixelPage } | { type: 'add_to_cart'; items: Item[] }
+export type PixelEvent =
+  | { type: 'page'; page: PixelPage }
+  | { type: 'add_to_cart'; items: Item[]; combo?: boolean }
+  | { type: 'remove_from_cart'; items: Item[]; combo?: boolean }
+  | { type: 'checkout'; items: Item[]; total?: number }
+
+type Shared = Extract<PixelEvent, { type: 'page' | 'add_to_cart' }>
 
 export type Visit = { session?: string; referrer: string; utms: Record<string, string>; recommendation?: string }
 
@@ -48,21 +56,29 @@ const ANA_EVENTS = {
   promotion: 'view-promotion',
   other: 'pageview',
 } as const
+const ANA_PATHS = { home: 'home', product: 'product', category: 'category', collection: 'category', search: 'category', promotion: 'promotion', other: 'pages' } as const
 
 export function pixelPage(model: Model): PixelPage {
   if (model.page === 'home') return { kind: 'home' }
 
   if (model.page === 'product') {
-    const { id, name, prices, skus, brand, trail } = model.product
+    const { id, name, prices, skus, brand, trail, totals } = model.product
     const [sku] = skus
     if (!sku) return { kind: 'other' }
-    return { kind: 'product', item: { product: id, sku: sku.id, name, price: prices.price, quantity: 1, code: sku.sku ?? undefined, brand, category: trail.at(-1)?.name } }
+    return {
+      kind: 'product',
+      item: { product: id, sku: sku.id, name, price: prices.price, quantity: 1, code: sku.sku ?? undefined, brand, category: trail.at(-1)?.name },
+      reviews: totals[0],
+      questions: totals[1],
+    }
   }
 
   if (model.page === 'listing') {
-    const { context, title, products, extra } = model.listing
+    const { context, slug, title, products, extra, total } = model.listing
     const items = products.flatMap(cardItem)
-    return context === 'search' ? { kind: 'search', term: extra?.q ?? '', items } : { kind: context, name: title, items }
+    if (context === 'search') return { kind: 'search', term: extra?.q ?? '', items, total }
+    const parent = context === 'category' && slug.includes('/') ? model.store.categories.find((category) => category.slug === slug.split('/')[0]) : undefined
+    return { kind: context, name: title, items, ...(parent && { path: `${parent.name} > ${title}` }) }
   }
 
   return { kind: 'other' }
@@ -94,14 +110,20 @@ export function pixelScripts(config: PixelConfig, now = Date.now()): string[] {
 
 export function pixelCalls(config: PixelConfig, event: PixelEvent, visit: Visit): Call[] {
   const { pixels } = config
+  // Sem o skip_cart, a sacola leva ao /cart do checkout, que dispara o AddToCart destes pixels.
+  const shared = event.type === 'page' || (event.type === 'add_to_cart' && config.skipCart) ? event : null
   return [
-    ...facebook(pixels.facebook ?? [], config.events, event),
+    ...(shared
+      ? [
+          ...facebook(pixels.facebook ?? [], config.events, shared),
+          ...tiktok(pixels.tiktok ?? [], shared),
+          ...pinterest(pixels.pinterest ?? [], shared),
+          ...kwai(pixels.kwai ?? [], shared),
+          ...taboola(pixels.taboola ?? [], shared),
+          ...outbrain(pixels.outbrain ?? [], shared),
+        ]
+      : []),
     ...google(adsAccounts(pixels.google), config.ga4, config.yampi?.ga4, event),
-    ...tiktok(pixels.tiktok ?? [], event),
-    ...pinterest(pixels.pinterest ?? [], event),
-    ...kwai(pixels.kwai ?? [], event),
-    ...taboola(pixels.taboola ?? [], event),
-    ...outbrain(pixels.outbrain ?? [], event),
     ...ana(config, event, visit),
   ]
 }
@@ -135,7 +157,7 @@ const adsAccounts = (pixels: Pixel[] = []) => [...new Set(pixels.map(({ pixel_id
 
 const call = (to: string, ...args: unknown[]): Call => ({ to, args })
 
-function facebook(pixels: Pixel[], events: string | undefined, event: PixelEvent): Call[] {
+function facebook(pixels: Pixel[], events: string | undefined, event: Shared): Call[] {
   if (!pixels.length) return []
 
   const track = (name: string, data: object) =>
@@ -153,7 +175,7 @@ function facebook(pixels: Pixel[], events: string | undefined, event: PixelEvent
   const start = [...pixels.map(({ pixel_id }) => call('fbq', 'init', pixel_id)), call('fbq', 'track', 'PageView')]
   if (page.kind === 'product') return [...start, ...track('ViewContent', { content_ids: [String(page.item.sku)], content_type: 'product', value: page.item.price, currency: BRL })]
   if (page.kind === 'search') return [...start, ...track('Search', { content_ids: skuIds(page.items), content_type: 'product', search_string: page.term })]
-  if (isList(page)) return [...start, ...track('ViewCategory', { content_ids: skuIds(page.items), content_type: 'product', content_name: page.name, content_category: page.name })]
+  if (isList(page)) return [...start, ...track('ViewCategory', { content_ids: skuIds(page.items), content_type: 'product', content_name: page.name, content_category: page.path ?? page.name })]
   return start
 }
 
@@ -174,6 +196,8 @@ function google(accounts: string[], ga4: string | undefined, yampiGa4: string | 
     quantity: item.quantity,
   })
 
+  if (event.type === 'checkout') return []
+  if (event.type === 'remove_from_cart') return store('remove_from_cart', { currency: BRL, value: total(event.items), items: event.items.map(storeItem) })
   if (event.type === 'add_to_cart') {
     const { items } = event
     const value = total(items)
@@ -215,7 +239,7 @@ function google(accounts: string[], ga4: string | undefined, yampiGa4: string | 
   return start
 }
 
-function tiktok(pixels: Pixel[], event: PixelEvent): Call[] {
+function tiktok(pixels: Pixel[], event: Shared): Call[] {
   if (!pixels.length) return []
 
   const track = (name: string, data: object): Call => ({ to: 'ttq', method: 'track', args: [name, data] })
@@ -230,19 +254,19 @@ function tiktok(pixels: Pixel[], event: PixelEvent): Call[] {
   ])
   if (page.kind === 'product') return [...start, track('ViewContent', { contents: [content(page.item)], value: page.item.price, currency: BRL })]
   if (page.kind === 'search') return [...start, track('Search', { contents: page.items.map(content), query: page.term })]
-  if (isList(page)) return [...start, track('ViewContent', { contents: page.items.map(content), content_category: page.name })]
+  if (isList(page)) return [...start, track('ViewContent', { contents: page.items.map(content), content_category: page.path ?? page.name })]
   return start
 }
 
-function pinterest(pixels: Pixel[], event: PixelEvent): Call[] {
+function pinterest(pixels: Pixel[], event: Shared): Call[] {
   if (!pixels.length) return []
 
-  const line = (item: Item) => ({
+  const line = (item: Item, category = item.category) => ({
     product_name: item.name,
     product_id: String(item.product),
     product_variant_id: String(item.sku),
     product_variant: item.code,
-    product_category: item.category,
+    product_category: category,
     product_brand: item.brand,
     product_price: item.price,
     product_quantity: item.quantity,
@@ -250,18 +274,18 @@ function pinterest(pixels: Pixel[], event: PixelEvent): Call[] {
 
   if (event.type === 'add_to_cart') {
     const { items } = event
-    return [call('pintrk', 'track', 'addtocart', { value: total(items), order_quantity: items.reduce((sum, item) => sum + item.quantity, 0), currency: BRL, line_items: items.map(line) })]
+    return [call('pintrk', 'track', 'addtocart', { value: total(items), order_quantity: items.reduce((sum, item) => sum + item.quantity, 0), currency: BRL, line_items: items.map((item) => line(item)) })]
   }
 
   const { page } = event
   const start = [...pixels.map(({ pixel_id }) => call('pintrk', 'load', pixel_id)), call('pintrk', 'page')]
   if (page.kind === 'product') return [...start, call('pintrk', 'track', 'pagevisit', { line_items: [line(page.item)] })]
-  if (page.kind === 'search') return [...start, call('pintrk', 'track', 'search', { search_query: page.term, line_items: page.items.map(line) })]
-  if (isList(page)) return [...start, call('pintrk', 'track', 'viewcategory', { line_items: page.items.map(line) })]
+  if (page.kind === 'search') return [...start, call('pintrk', 'track', 'search', { search_query: page.term, line_items: page.items.map((item) => line(item)) })]
+  if (isList(page)) return [...start, call('pintrk', 'track', 'viewcategory', { line_items: page.items.map((item) => line(item, page.name)) })]
   return [...start, call('pintrk', 'track', 'pagevisit')]
 }
 
-function kwai(pixels: Pixel[], event: PixelEvent): Call[] {
+function kwai(pixels: Pixel[], event: Shared): Call[] {
   if (!pixels.length) return []
 
   const track = (name: string, data?: object) =>
@@ -288,38 +312,60 @@ function kwai(pixels: Pixel[], event: PixelEvent): Call[] {
   return [...start, ...track('contentView')]
 }
 
-function taboola(pixels: Pixel[], event: PixelEvent): Call[] {
+function taboola(pixels: Pixel[], event: Shared): Call[] {
   const notify = (name: string) => pixels.map(({ pixel_id }): Call => ({ to: '_tfa', method: 'push', args: [{ notify: 'event', name, id: pixel_id }] }))
 
   if (event.type === 'add_to_cart') return notify('add_to_cart')
   return [...notify('page_view'), ...(event.page.kind === 'product' ? notify('view_content') : [])]
 }
 
-function outbrain(pixels: Pixel[], event: PixelEvent): Call[] {
+function outbrain(pixels: Pixel[], event: Shared): Call[] {
   if (!pixels.length) return []
   if (event.type === 'add_to_cart') return [call('obApi', 'track', 'AddToCart', {})]
   return [call('obApi', 'track', 'PAGE_VIEW')]
 }
 
 function ana(config: PixelConfig, event: PixelEvent, visit: Visit): Call[] {
-  if (!config.ana || event.type !== 'page') return []
+  if (!config.ana) return []
+
+  const send = (name: string, params: object) =>
+    call('ana', 'event', name, { store_id: config.store.id, store_profile: ANA_PROFILE, session_id: visit.session, store_alias: config.store.alias, ...params })
+  const line = (item: Item, amount = item.price) => ({ name: item.name, amount, sku: item.code, qtd: item.quantity, has_discount: item.discount })
+
+  if (event.type === 'add_to_cart') {
+    const { page } = config
+    const added = (item: Item, amount?: number) => ({
+      ...line(item, amount),
+      ...(page.kind === 'product' && page.item.product === item.product && { has_review: (page.reviews ?? 0) > 0, has_doubts: (page.questions ?? 0) > 0 }),
+    })
+    const path = ANA_PATHS[page.kind]
+    return [
+      event.combo || event.items.length > 1
+        ? send('add-to-cart', { path, ...(event.combo && { is_buy_together: true }), products: event.items.map((item) => added(item)) })
+        : send('add-to-cart', { path, product: added(event.items[0], total(event.items)) }),
+    ]
+  }
+  if (event.type === 'remove_from_cart') {
+    const lines = event.items.map((item) => line(item, total([item])))
+    return [send('remove-from-cart', event.combo || lines.length > 1 ? { ...(event.combo && { is_buy_together: true }), products: lines } : { product: lines[0] })]
+  }
+  if (event.type === 'checkout') return [send('store-to-checkout', { cart: { amount: event.total, items: event.items.map((item) => line(item)) } })]
 
   const { page } = event
-  if (page.kind === 'search') return []
-  const params = {
-    store_id: config.store.id,
-    store_profile: ANA_PROFILE,
-    session_id: visit.session,
-    store_alias: config.store.alias,
-    referrer_type: visit.referrer,
-    utms: visit.utms,
-    ...(page.kind === 'product' && {
-      content_type: 'sku',
-      content_ids: [page.item.sku],
-      product_id: page.item.product,
-      ...(visit.recommendation && { recomm_id: Number(visit.recommendation) || visit.recommendation }),
+  const init = call('ana', 'init', ANA_APP)
+  if (page.kind === 'search') return [init, send('search', { term: page.term, results: page.total })]
+  return [
+    init,
+    send(ANA_EVENTS[page.kind], {
+      referrer_type: visit.referrer,
+      utms: visit.utms,
+      ...(page.kind === 'product' && {
+        content_type: 'sku',
+        content_ids: [page.item.sku],
+        product_id: page.item.product,
+        ...(visit.recommendation && { recomm_id: Number(visit.recommendation) || visit.recommendation }),
+      }),
+      ...(isList(page) && { content_type: 'sku', content_ids: page.items.map((item) => item.sku) }),
     }),
-    ...(isList(page) && { content_type: 'sku', content_ids: page.items.map((item) => item.sku) }),
-  }
-  return [call('ana', 'init', ANA_APP), call('ana', 'event', ANA_EVENTS[page.kind], params)]
+  ]
 }
