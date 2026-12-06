@@ -1,7 +1,7 @@
 import type { Banner } from '@yampi/store-components/lib/home'
 import type { CardProduct } from '@yampi/store-components/lib/types'
 import type { CategoryValue, CollectionValue, ReviewValue, SectionModel } from './model.ts'
-import { GROUPS, allows, templateKind, type Config, type GroupKind, type PageKind, type Place, type SectionInstance, type Setting, type Template, type Theme, type Values } from './theme.ts'
+import { GROUPS, allows, templateKind, type Config, type GroupKind, type Landing, type PageKind, type Place, type SectionInstance, type Setting, type Template, type Theme, type Values } from './theme.ts'
 import { SECTION_ID, isObject, valueProblem } from './validate.ts'
 
 export type Loader = {
@@ -139,4 +139,12 @@ export async function assemble(theme: Theme, config: Config, page: PageKind, loa
     groups: Object.fromEntries(GROUPS.map((group) => [group, groups[group].map(model)])) as Record<GroupKind, SectionModel[]>,
     css: tokens.length ? `:root{${tokens.join(';')}}` : '',
   }
+}
+
+export async function assembleLanding(theme: Theme, config: Config, landing: Landing, load: Loader): Promise<Assembled & { page: 'landing' | 'product' }> {
+  if (templateKind(theme, 'landing') !== 'landing') return { ...(await assemble(theme, config, 'product', load)), page: 'product' }
+  const sections = Array.isArray(landing.sections) ? landing.sections : []
+  const assembled = await assemble(theme, { ...config, pages: { ...config.pages, landing: { sections } } }, 'landing', load)
+  const shown = (group: GroupKind) => (landing.settings?.[group] === true ? assembled.groups[group] : [])
+  return { ...assembled, groups: { header: shown('header'), footer: shown('footer') }, page: 'landing' }
 }

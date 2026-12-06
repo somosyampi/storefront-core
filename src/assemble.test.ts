@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { assemble, type Loader } from './assemble.ts'
+import { assemble, assembleLanding, type Loader } from './assemble.ts'
 import { eleganzio, store } from './fixtures.test.ts'
+import { KIT } from './kit.ts'
+import type { Theme } from './theme.ts'
 
 const product = (id: number) => ({ id, name: `Bolsa ${id}`, slug: `bolsa-${id}` })
 const banner = (id: number) => ({ id, name: `Banner ${id}`, link: '/bolsas', image_url: `https://images.yampi.me/banners/${id}.jpg` })
@@ -185,4 +187,60 @@ test('monta os grupos com os da loja ou os do tema, e lê os dados deles com os 
   const published = await assemble(theme, {}, 'home', shop())
   assert.deepEqual(published.groups.header.map(({ id }) => id), ['aviso', 'topo'])
   assert.equal(published.groups.header[0].settings.text, 'Frete grátis')
+})
+
+const withLanding = (): Theme => {
+  const theme = eleganzio()
+  theme.sections.perks.pages.push('landing')
+  theme.sections.notice = { name: 'Aviso', pages: [], groups: ['header', 'footer'], settings: [{ id: 'text', type: 'text', label: 'Texto', default: 'Frete grátis' }] }
+  theme.groups = { header: { sections: [{ id: 'aviso', type: 'notice' }] }, footer: { sections: [{ id: 'aviso', type: 'notice' }] } }
+  theme.templates.landing = { sections: [{ id: 'compra', type: 'kit-offer' }] }
+  return { ...theme, sections: { ...theme.sections, ...KIT } }
+}
+
+test('a landing page monta as seções dela, e não as do modelo nem as que a loja gravou no tema', async () => {
+  const config = { ...store(), pages: { landing: { sections: [{ id: 'gravada', type: 'kit-faq' }] } } }
+  const landing = {
+    sections: [
+      { id: 'contagem', type: 'kit-countdown', settings: { mode: 'date', ends_at: '2026-12-24T23:59:00-03:00' } },
+      { id: 'compra', type: 'kit-offer', settings: { button: 'Quero o meu', low_stock: 99 } },
+      { id: 'perks', type: 'perks' },
+      { id: 'hero', type: 'hero' },
+      { id: 'antiga', type: 'testimonials' },
+    ],
+  }
+  const page = await assembleLanding(withLanding(), config, landing, shop())
+  assert.equal(page.page, 'landing')
+  assert.deepEqual(
+    page.sections.map(({ id, type }) => `${id}:${type}`),
+    ['contagem:kit-countdown', 'compra:kit-offer', 'perks:perks'],
+  )
+  const [countdown, offer] = page.sections.map((section) => section.settings)
+  assert.deepEqual(countdown, { mode: 'date', ends_at: '2026-12-24T23:59:00-03:00', title: 'A oferta termina em', ended: 'hide', ended_text: 'Oferta encerrada' })
+  assert.equal(offer.button, 'Quero o meu')
+  assert.equal(offer.low_stock, 10)
+  assert.equal(offer.after_add, 'checkout')
+  assert.equal(page.settings.paper, '#14120f')
+})
+
+test('a landing page nasce sem cabeçalho e rodapé, e cada um volta quando a landing page pede', async () => {
+  const theme = withLanding()
+  const groups = async (settings?: object) => {
+    const { header, footer } = (await assembleLanding(theme, {}, { settings, sections: [] }, shop())).groups
+    return [header.length, footer.length]
+  }
+  assert.deepEqual(await groups(), [0, 0])
+  assert.deepEqual(await groups({ header: true }), [1, 0])
+  assert.deepEqual(await groups({ header: true, footer: true }), [1, 1])
+})
+
+test('o tema sem landing page monta a página do produto, e uma landing page quebrada monta vazia', async () => {
+  const product = await assembleLanding(eleganzio(), store(), { sections: [{ id: 'compra', type: 'kit-offer' }] }, shop())
+  assert.equal(product.page, 'product')
+  assert.deepEqual(
+    product.sections.map(({ id }) => id),
+    ['main'],
+  )
+  const broken = await assembleLanding(withLanding(), {}, { sections: 'compra' } as any, shop())
+  assert.deepEqual(broken.sections, [])
 })
