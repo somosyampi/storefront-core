@@ -144,7 +144,8 @@ export async function assemble(theme: Theme, config: Config, page: PageKind, loa
 export async function assembleLanding(theme: Theme, config: Config, landing: Landing, load: Loader): Promise<Assembled & { page: 'landing' | 'product' }> {
   if (templateKind(theme, 'landing') !== 'landing') return { ...(await assemble(theme, config, 'product', load)), page: 'product' }
   const sections = Array.isArray(landing.sections) ? landing.sections : []
-  const assembled = await assemble(theme, { ...config, pages: { ...config.pages, landing: { sections } } }, 'landing', load)
-  const shown = (group: GroupKind) => (landing.settings?.[group] === true ? assembled.groups[group] : [])
-  return { ...assembled, groups: { header: shown('header'), footer: shown('footer') }, page: 'landing' }
+  // O grupo desligado sai do tema e da loja, para não pedir dados: tirado só da loja, as seções fixas dele voltariam.
+  const shown = (groups: Partial<Record<GroupKind, Template>> = {}) => Object.fromEntries(GROUPS.flatMap((group) => (landing.settings?.[group] === true && groups[group] ? [[group, groups[group]]] : [])))
+  const assembled = await assemble({ ...theme, groups: shown(theme.groups) }, { ...config, groups: shown(config.groups), pages: { ...config.pages, landing: { sections } } }, 'landing', load)
+  return { ...assembled, page: 'landing' }
 }

@@ -192,8 +192,8 @@ test('monta os grupos com os da loja ou os do tema, e lê os dados deles com os 
 const withLanding = (): Theme => {
   const theme = eleganzio()
   theme.sections.perks.pages.push('landing')
-  theme.sections.notice = { name: 'Aviso', pages: [], groups: ['header', 'footer'], settings: [{ id: 'text', type: 'text', label: 'Texto', default: 'Frete grátis' }] }
-  theme.groups = { header: { sections: [{ id: 'aviso', type: 'notice' }] }, footer: { sections: [{ id: 'aviso', type: 'notice' }] } }
+  theme.sections.notice = { name: 'Aviso', pages: [], groups: ['header', 'footer'], static: true, settings: [{ id: 'banners', type: 'banners', label: 'Banners' }] }
+  theme.groups = { header: { sections: [{ id: 'aviso', type: 'notice', settings: { banners: [10] } }] }, footer: { sections: [{ id: 'aviso', type: 'notice', settings: { banners: [11] } }] } }
   theme.templates.landing = { sections: [{ id: 'compra', type: 'kit-offer' }] }
   return { ...theme, sections: { ...theme.sections, ...KIT } }
 }
@@ -223,15 +223,17 @@ test('a landing page monta as seções dela, e não as do modelo nem as que a lo
   assert.equal(page.settings.paper, '#14120f')
 })
 
-test('a landing page nasce sem cabeçalho e rodapé, e cada um volta quando a landing page pede', async () => {
+test('a landing page nasce sem cabeçalho e rodapé, que nem pedem dados, e cada um volta quando ela pede', async () => {
   const theme = withLanding()
+  const config = { groups: { header: { sections: [{ id: 'aviso', type: 'notice', settings: { banners: [10] } }] } } }
   const groups = async (settings?: object) => {
-    const { header, footer } = (await assembleLanding(theme, {}, { settings, sections: [] }, shop())).groups
-    return [header.length, footer.length]
+    const calls: unknown[] = []
+    const { header, footer } = (await assembleLanding(theme, config, { settings, sections: [] }, shop(calls))).groups
+    return [header.length, footer.length, calls]
   }
-  assert.deepEqual(await groups(), [0, 0])
-  assert.deepEqual(await groups({ header: true }), [1, 0])
-  assert.deepEqual(await groups({ header: true, footer: true }), [1, 1])
+  assert.deepEqual(await groups(), [0, 0, []])
+  assert.deepEqual(await groups({ header: true }), [1, 0, [['banners', [10]]]])
+  assert.deepEqual(await groups({ header: true, footer: true }), [1, 1, [['banners', [10, 11]]]])
 })
 
 test('o tema sem landing page monta a página do produto, e uma landing page quebrada monta vazia', async () => {
