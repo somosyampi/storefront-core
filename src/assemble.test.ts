@@ -236,6 +236,14 @@ test('a landing page nasce sem cabeçalho e rodapé, que nem pedem dados, e cada
   assert.deepEqual(await groups({ header: true, footer: true }), [1, 1, [['banners', [10, 11]]]])
 })
 
+test('grupos nulos na loja ou no tema contam como ausentes, sem derrubar a landing page', async () => {
+  const theme = withLanding()
+  const page = await assembleLanding(theme, { groups: null } as any, { settings: { header: true }, sections: [] }, shop())
+  assert.equal(page.groups.header.length, 1)
+  const bare = await assembleLanding({ ...theme, groups: null } as any, {}, { settings: { header: true, footer: true }, sections: [] }, shop())
+  assert.deepEqual([bare.groups.header, bare.groups.footer], [[], []])
+})
+
 test('o tema sem landing page monta a página do produto, e uma landing page quebrada monta vazia', async () => {
   const product = await assembleLanding(eleganzio(), store(), { sections: [{ id: 'compra', type: 'kit-offer' }] }, shop())
   assert.equal(product.page, 'product')
