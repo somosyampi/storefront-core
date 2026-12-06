@@ -3,6 +3,7 @@ import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readF
 import { rm } from 'node:fs/promises'
 import { basename, dirname, extname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { KIT, KIT_PREFIX, withKit } from './kit.ts'
 import { configSchema } from './schema.ts'
 import type { Theme } from './theme.ts'
 import { validateTheme } from './validate.ts'
@@ -107,18 +108,23 @@ function readTheme(root: string) {
       throw jsonProblem(text, path, (error as Error).message)
     }
   }
-  const each = (dir: string, file = '') => {
+  const each = (dir: string, file = '', keep = (_name: string) => true) => {
     const found = own(dir, 'isDirectory')
     return found
       ? Object.fromEntries(
           readdirSync(found)
-            .filter((name) => !name.startsWith('.'))
+            .filter((name) => !name.startsWith('.') && keep(name))
             .sort()
             .map((name) => [name.replace(/\.json$/, ''), read(`${dir}/${name}${file}`)]),
         )
       : {}
   }
-  return { manifest: read('theme.json'), settings: read('config/settings_schema.json'), sections: each('sections', '/schema.json'), templates: each('templates'), groups: each('groups'), presets: each('config/presets') }
+  const section = (name: string) => {
+    if (!name.startsWith(KIT_PREFIX)) return true
+    if (own(`sections/${name}/schema.json`, 'isFile')) throw new Error(`sections/${name}/schema.json: o schema das seções do kit vem do núcleo, e a pasta leva só o index.tsx`)
+    return false
+  }
+  return { manifest: read('theme.json'), settings: read('config/settings_schema.json'), sections: each('sections', '/schema.json', section), templates: each('templates'), groups: each('groups'), presets: each('config/presets') }
 }
 
 function publicFiles(root: string) {
@@ -234,9 +240,12 @@ export async function buildTheme(options: { root: string; out: string; assetBase
   if (!BASE.test(base)) throw new Error(`a base dos arquivos tem de começar e terminar com / e só ter letras, números, _, - e ., sem parte vazia, . nem ..: ${base}`)
   const root = realpathSync(resolve(options.root))
   const out = resolve(options.out)
-  const theme = readTheme(root)
-  const problems = validateTheme({ ...theme, public: publicFiles(root) })
+  const declared = readTheme(root)
+  const problems = validateTheme({ ...declared, public: publicFiles(root) })
   if (problems.length) throw new Error(problems.map(({ file, path, message }) => `${file} ${path}: ${message}`).join('\n'))
+  const theme = withKit(declared)
+  const missing = Object.hasOwn(declared.templates, 'landing') ? Object.keys(KIT).filter((type) => !existsSync(join(root, 'sections', type, 'index.tsx'))) : []
+  if (missing.length) throw new Error(missing.map((type) => `sections/${type}/index.tsx: o tema com templates/landing.json desenha todas as seções do kit de conversão`).join('\n'))
   const manifest: BuildManifest = { theme: slug(theme.manifest.name), version: theme.manifest.version, core: CORE_VERSION, compatibility_date: COMPATIBILITY_DATE, asset_base: base }
   if (!manifest.theme) throw new Error('theme.json name: o nome do tema precisa de letras ou números, que dão nome ao Worker')
   const schema = configSchema(theme as unknown as Theme)

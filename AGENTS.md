@@ -17,10 +17,11 @@ nele.
 - `src/assemble.ts`: a montagem das seções de uma página: os valores da loja sobre os padrões do
   tema, e os dados da loja lidos de uma vez por tipo.
 - `src/pixels.ts`: os pixels do lojista, o GTM e o GA4 da Yampi, o Ana e as meta tags do Konduto,
-  em funções puras: o que cada serviço recebe em cada página e na adição ao carrinho.
+  em funções puras: o que cada serviço recebe em cada página, na adição e na remoção de um item e
+  na ida ao checkout.
 - `src/browser.ts`: o script da plataforma no navegador, com a sessão, as UTMs nas chamadas ao
-  carrinho do checkout, a observação das adições e os serviços de fora, que só entram depois que
-  a página carrega.
+  carrinho do checkout, a observação das adições, das remoções e da ida ao checkout e os serviços
+  de fora, que só entram depois que a página carrega.
 - `src/schema.ts`: o JSON Schema, gerado do tema, que a plataforma usa para conferir a
   configuração de uma loja. O `ajv` só entra nos testes, para provar que o schema aceita e recusa
   o mesmo que o validador.
@@ -28,6 +29,8 @@ nele.
   contrato, o schema e o manifesto.
 - `src/sections.ts`: as props de uma seção e o registro das seções, que o build troca pelo de
   `sections/*/index.tsx` do tema.
+- `src/kit.ts`: as seções do kit de conversão da landing page, que o núcleo põe no contrato do tema
+  com `templates/landing.json`.
 - `src/fixtures.test.ts`: o tema e a loja de exemplo dos testes.
 - `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 

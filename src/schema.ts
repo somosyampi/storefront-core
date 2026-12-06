@@ -1,5 +1,5 @@
 import { GROUPS, IMAGE_HOSTS, PAGES, allows, type Place, type SectionSchema, type Setting, type Template, type Theme } from './theme.ts'
-import { COLOR, LENGTH, LINK, MAX_IDS, MAX_ITEMS, MAX_RUNS, MAX_SECTIONS, SECTION_ID, isFinite, upTo } from './validate.ts'
+import { COLOR, DATETIME, LENGTH, LINK, MAX_IDS, MAX_ITEMS, MAX_RUNS, MAX_SECTIONS, SECTION_ID, isFinite, upTo } from './validate.ts'
 
 type Schema = Record<string, unknown>
 
@@ -57,6 +57,8 @@ function value(setting: Setting): Schema {
       return { enum: setting.options.map((option) => option.value) }
     case 'color':
       return { type: 'string', pattern: COLOR.source }
+    case 'datetime':
+      return { type: ['string', 'null'], maxLength: 40, pattern: DATETIME.source }
     case 'image':
       return { type: ['object', 'null'], required: ['url'], additionalProperties: false, properties: { url: { type: 'string', pattern: IMAGE }, alt: { type: 'string', maxLength: LENGTH.alt } } }
     case 'category':

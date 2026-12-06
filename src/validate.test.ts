@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { eleganzio, store } from './fixtures.test.ts'
+import { KIT, KIT_PREFIX } from './kit.ts'
 import { validateConfig, validateTheme, type Problem } from './validate.ts'
 
 const broken = (change: (theme: any) => void) => {
@@ -449,4 +450,55 @@ test('a loja só configura os grupos que o tema tem', () => {
     validateConfig(theme, { groups: { header: { sections: [] } } }).map((problem) => problem.message),
     ['falta a seção fixa topo'],
   )
+})
+
+test('as seções do kit seguem as regras de qualquer seção', () => {
+  const theme: any = eleganzio()
+  for (const [type, schema] of Object.entries(KIT)) theme.sections[type.replace(KIT_PREFIX, 'landing-')] = schema
+  assert.deepEqual(validateTheme(theme), [])
+})
+
+test('o modelo da landing page é opcional; com ele, o tema ganha o kit, e o modelo usa o kit e as seções que valem em landing', () => {
+  const theme: any = eleganzio()
+  assert.deepEqual(validateTheme(theme), [])
+  theme.sections.perks.pages.push('landing')
+  theme.templates.landing = { sections: [{ id: 'compra', type: 'kit-offer' }, { id: 'perks', type: 'perks' }, { id: 'perguntas', type: 'kit-faq' }] }
+  assert.deepEqual(validateTheme(theme), [])
+  theme.templates.landing.sections.push({ id: 'hero', type: 'hero' }, { id: 'compra-2', type: 'kit-offer' })
+  const problems = validateTheme(theme)
+  has(problems, 'templates/landing.json', 'sections[3].type', /não vale em landing/)
+  has(problems, 'templates/landing.json', 'sections[4].type', /no máximo 1/)
+})
+
+test('sem o modelo da landing page, a configuração dela é recusada com o motivo dela', () => {
+  const problems = validateConfig(eleganzio(), { pages: { landing: { sections: [] } } })
+  assert.deepEqual(problems.map(({ file, message }) => [file, message]), [['pages/landing.json', 'o tema não desenha landing page: falta o templates/landing.json']])
+})
+
+test('o tema não declara seção do kit, nem seção fixa na landing page', () => {
+  const problems = broken((theme) => {
+    theme.sections['kit-offer'] = { name: 'Compra', pages: ['landing'], settings: [] }
+    theme.sections['product-main'].pages.push('landing')
+  })
+  has(problems, 'sections/kit-offer/schema.json', '', /prefixo das seções do kit/)
+  has(problems, 'sections/product-main/schema.json', 'static', /não leva seção fixa/)
+})
+
+test('o aviso de valor manual é texto puro de até 300 caracteres', () => {
+  const manual = (text: unknown) => broken((theme) => (theme.sections.perks.manual = text))
+  assert.deepEqual(manual('a'.repeat(300)), [])
+  for (const text of ['a'.repeat(301), '<b>Atenção</b>', '', 42]) has(manual(text), 'sections/perks/schema.json', 'manual', /até 300 caracteres/)
+})
+
+test('data e hora levam o fuso, e a loja pode deixá-las vazias', () => {
+  const theme: any = eleganzio()
+  theme.sections.timer = { name: 'Contagem', pages: ['home'], settings: [{ id: 'ends_at', type: 'datetime', label: 'Fim' }] }
+  assert.deepEqual(validateTheme(theme), [])
+  const ends = (value: unknown) => validateConfig(theme, { pages: { home: { sections: [{ id: 'timer', type: 'timer', settings: { ends_at: value } }] } } })
+  for (const value of ['2026-12-24T23:59:00-03:00', '2026-12-24T23:59-03:00', '2026-12-25T02:59:00.000Z', '2028-02-29T12:00:00Z', '2000-02-29T12:00:00Z', null])
+    assert.deepEqual(ends(value), [], String(value))
+  for (const value of ['2026-12-24T23:59:00', '2026-12-24 23:59:00-03:00', '24/12/2026 23:59', '2026-13-01T00:00:00Z', '2026-12-24T24:00:00Z', '2026-02-29T12:00:00Z', '2100-02-29T12:00:00Z', '2026-02-30T12:00:00Z', '2026-04-31T12:00:00Z', 1766631540000, ''])
+    has(ends(value), 'pages/home.json', 'sections[0].settings.ends_at', /fuso/)
+  theme.sections.timer.settings[0].default = '2026-12-24T23:59:00-03:00'
+  has(validateTheme(theme), 'sections/timer/schema.json', 'settings[0].default', /não usa/)
 })

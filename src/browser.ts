@@ -8,14 +8,20 @@ const PERSONAL = ['utm_name', 'utm_email']
 const UTMS_MAX_AGE = 30 * 24 * 60 * 60 * 1000
 
 type CheckoutItem = {
+  id: number
   product_id: number
   product_option_id: number
   name: string
   price: number | string
+  quantity?: number | string
   sku?: string | null
   brand?: { name?: string } | null
   categories?: { name?: string }[]
+  has_price_discount?: boolean
+  bundle_id?: number | null
+  kit_id?: number | null
 }
+type CheckoutCart = { items?: CheckoutItem[]; prices?: { total?: number | string } }
 
 const host = globalThis as any
 
@@ -36,7 +42,36 @@ export function withFields(body: string, fields: Record<string, unknown>) {
   }
 }
 
-export function addedItems(body: string, cart: { items?: CheckoutItem[] } | null | undefined): Item[] {
+// A compra que sai da landing page leva a origem no carrinho, que o checkout grava ao criá-lo, e em cada item, que vale num carrinho que já existia.
+export function withLanding(body: string, landing: string) {
+  try {
+    const data = JSON.parse(body)
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return body
+    const lines = ([] as unknown[]).concat(data.product_option_id ?? [])
+    const items: unknown[] = Array.isArray(data.item_metadata) ? data.item_metadata : []
+    return JSON.stringify({
+      ...data,
+      metadata: { ...data.metadata, source_platform: 'landing_page', landing_page_id: landing },
+      item_metadata: lines.map((_, index) => ({ ...(items[index] as object), landing_page_id: landing })),
+    })
+  } catch {
+    return body
+  }
+}
+
+const toItem = (item: CheckoutItem, quantity: unknown = item.quantity): Item => ({
+  product: item.product_id,
+  sku: Number(item.product_option_id),
+  name: item.name,
+  price: Number(item.price),
+  quantity: Number(quantity ?? 1) || 1,
+  code: item.sku ?? undefined,
+  brand: item.brand?.name,
+  category: item.categories?.[0]?.name,
+  discount: item.has_price_discount,
+})
+
+export function addedItems(body: string, cart: CheckoutCart | null | undefined): Item[] {
   let request: { product_option_id?: unknown; quantity?: unknown }
   try {
     request = JSON.parse(body)
@@ -48,20 +83,27 @@ export function addedItems(body: string, cart: { items?: CheckoutItem[] } | null
 
   return skus.flatMap((sku, index): Item[] => {
     const item = cart?.items?.find((candidate) => Number(candidate.product_option_id) === Number(sku))
-    if (!item) return []
-    return [
-      {
-        product: item.product_id,
-        sku: Number(sku),
-        name: item.name,
-        price: Number(item.price),
-        quantity: Number(quantities[index] ?? 1) || 1,
-        code: item.sku ?? undefined,
-        brand: item.brand?.name,
-        category: item.categories?.[0]?.name,
-      },
-    ]
+    return item ? [toItem(item, quantities[index] ?? 1)] : []
   })
+}
+
+// O checkout tira pelo id de um item o kit ou o "compre junto" inteiro dele.
+export function removal(before: CheckoutCart | null, after: CheckoutCart, id: number): Extract<PixelEvent, { type: 'remove_from_cart' }> | null {
+  const target = before?.items?.find((item) => item.id === id)
+  if (!target) return null
+  const kept = new Set((after.items ?? []).map((item) => item.id))
+  const together = (item: CheckoutItem) =>
+    item.id === id || (!!target.bundle_id && item.bundle_id === target.bundle_id) || (!!target.kit_id && item.kit_id === target.kit_id)
+  const gone = (before?.items ?? []).filter((item) => together(item) && !kept.has(item.id))
+  return gone.length ? { type: 'remove_from_cart', items: gone.map((item) => toItem(item)), combo: Boolean(target.kit_id) } : null
+}
+
+const isCombo = (body: string) => {
+  try {
+    return Boolean(JSON.parse(body).kit_id)
+  } catch {
+    return false
+  }
 }
 
 export function start(config: PixelConfig) {
@@ -79,7 +121,8 @@ export function start(config: PixelConfig) {
     else queue.push(event)
   }
 
-  watchCart(config.cart, visit, (items) => emit({ type: 'add_to_cart', items }))
+  const cart = watchCart(config.cart, visit, emit, config.page.kind === 'product' ? config.page.landing : undefined)
+  if (config.checkout) watchCheckout(config.checkout, () => emit({ type: 'checkout', ...cart() }))
 
   const boot = () => {
     stubs(config)
@@ -121,10 +164,14 @@ function storedUtms(): Record<string, string> {
   }
 }
 
-function watchCart(cart: string, { utms, recommendation }: Visit, added: (items: Item[]) => void) {
+function watchCart(cart: string, { utms, recommendation }: Visit, emit: (event: PixelEvent) => void, landing?: string) {
   const items = new URL(cart)
   const original = window.fetch
   const campaign = withoutPersonal(utms)
+  let last: CheckoutCart | null = null
+  let requests = 0
+  let newest = 0
+  let changes = 0
 
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : null
@@ -134,25 +181,62 @@ function watchCart(cart: string, { utms, recommendation }: Visit, added: (items:
     } catch {
       return original(input, init)
     }
-    const body = init?.body
-    if (url.origin !== items.origin || !url.pathname.startsWith(items.pathname) || typeof body !== 'string') return original(input, init)
+    if (url.origin !== items.origin) return original(input, init)
 
+    const body = init?.body
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
-    const adding = method === 'POST' && url.pathname === items.pathname
+    const changing = typeof body === 'string' && url.pathname.startsWith(items.pathname)
+    const adding = changing && method === 'POST' && url.pathname === items.pathname
     const recommended = adding && recommendation ? { has_recomm: true, item_metadata: [{ recomm_id: Number(recommendation) || recommendation }] } : {}
-    const sent = withFields(body, { ...campaign, ...recommended })
-    const response = original(input, { ...init, body: sent })
-    if (adding) {
-      response
-        .then((answer) => (answer.ok ? answer.clone().json() : null))
-        .then((data) => {
-          const found = data && !data.error ? addedItems(sent, data.cart) : []
-          if (found.length) added(found)
-        })
-        .catch(() => {})
-    }
+    const fields = changing ? withFields(body, { ...campaign, ...recommended }) : null
+    const sent = fields !== null && adding && landing ? withLanding(fields, landing) : fields
+    const mutation = method !== 'GET' && method !== 'HEAD'
+    if (mutation) changes++
+    const [order, at, before] = [++requests, changes, last]
+    const response = original(input, sent === null ? init : { ...init, body: sent })
+    response
+      .then((answer) => {
+        if (mutation) changes++
+        return answer.ok ? answer.clone().json() : null
+      })
+      .then((data: { cart?: CheckoutCart; error?: unknown } | null) => {
+        if (!data?.cart || data.error) return
+        // A leitura que cruzou uma mudança e a resposta de uma mudança mais antiga trazem um carrinho que já mudou.
+        if (mutation ? order > newest : at === changes) {
+          last = data.cart
+          if (mutation) newest = order
+        }
+        if (adding && sent !== null) {
+          const added = addedItems(sent, data.cart)
+          if (added.length) emit({ type: 'add_to_cart', items: added, combo: isCombo(sent) })
+        } else if (method === 'DELETE') {
+          const id = url.pathname.match(/\/(\d+)\/delete$/)?.[1]
+          const removed = id && removal(before, data.cart, Number(id))
+          if (removed) emit(removed)
+        }
+      })
+      .catch(() => {})
     return response
   }
+
+  return () => ({ items: (last?.items ?? []).map((item) => toItem(item)), total: last?.prices ? Number(last.prices.total) : undefined })
+}
+
+// Sem a Navigation API, a ida ao checkout só se vê pelo aviso que o botão dá antes de sair.
+function watchCheckout(checkout: string, leaving: () => void) {
+  if (!host.navigation) return addEventListener('yampi:checkout', leaving)
+  let target: URL
+  try {
+    target = new URL(checkout)
+  } catch {
+    return
+  }
+  // A compra direta pula o carrinho: vai ao /checkout, ao lado do /cart.
+  const paths = [target.pathname, target.pathname.replace(/\/cart$/, '/checkout')]
+  host.navigation.addEventListener('navigate', ({ destination }: { destination: { url: string } }) => {
+    const url = new URL(destination.url)
+    if (url.origin === target.origin && paths.includes(url.pathname)) leaving()
+  })
 }
 
 function inject(src: string, onload?: () => void, id?: string) {
@@ -220,7 +304,9 @@ function cookie(name: string) {
     ?.slice(name.length + 1)
 }
 
-function stubs({ pixels, ga4, gtm, ana, yampi }: PixelConfig) {
+function stubs({ pixels, ga4, gtm, ana, yampi, page }: PixelConfig) {
+  if (page.kind === 'product') host.google_tag_params = { ecomm_prodid: page.item.sku, ecomm_pagetype: 'product', ecomm_totalvalue: page.item.price }
+
   if (pixels.facebook?.length && !host.fbq) {
     const fbq: any = function () {
       if (fbq.callMethod) fbq.callMethod.apply(fbq, arguments)

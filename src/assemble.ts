@@ -1,7 +1,7 @@
 import type { Banner } from '@yampi/store-components/lib/home'
 import type { CardProduct } from '@yampi/store-components/lib/types'
 import type { CategoryValue, CollectionValue, ReviewValue, SectionModel } from './model.ts'
-import { GROUPS, allows, templateKind, type Config, type GroupKind, type PageKind, type Place, type SectionInstance, type Setting, type Template, type Theme, type Values } from './theme.ts'
+import { GROUPS, allows, templateKind, type Config, type GroupKind, type Landing, type PageKind, type Place, type SectionInstance, type Setting, type Template, type Theme, type Values } from './theme.ts'
 import { SECTION_ID, isObject, valueProblem } from './validate.ts'
 
 export type Loader = {
@@ -139,4 +139,13 @@ export async function assemble(theme: Theme, config: Config, page: PageKind, loa
     groups: Object.fromEntries(GROUPS.map((group) => [group, groups[group].map(model)])) as Record<GroupKind, SectionModel[]>,
     css: tokens.length ? `:root{${tokens.join(';')}}` : '',
   }
+}
+
+export async function assembleLanding(theme: Theme, config: Config, landing: Landing, load: Loader): Promise<Assembled & { page: 'landing' | 'product' }> {
+  if (templateKind(theme, 'landing') !== 'landing') return { ...(await assemble(theme, config, 'product', load)), page: 'product' }
+  const sections = Array.isArray(landing.sections) ? landing.sections : []
+  // O grupo desligado sai do tema e da loja, para não pedir dados: tirado só da loja, as seções fixas dele voltariam.
+  const shown = (groups?: Partial<Record<GroupKind, Template>> | null) => Object.fromEntries(GROUPS.flatMap((group) => (landing.settings?.[group] === true && groups?.[group] ? [[group, groups[group]]] : [])))
+  const assembled = await assemble({ ...theme, groups: shown(theme.groups) }, { ...config, groups: shown(config.groups), pages: { ...config.pages, landing: { sections } } }, 'landing', load)
+  return { ...assembled, page: 'landing' }
 }

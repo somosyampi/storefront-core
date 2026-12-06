@@ -1,4 +1,4 @@
-export const PAGES = ['home', 'product', 'listing', 'search', 'page'] as const
+export const PAGES = ['home', 'product', 'listing', 'search', 'page', 'landing'] as const
 export type PageKind = (typeof PAGES)[number]
 
 export const DIRECTIVES = ['connect', 'font', 'frame', 'img', 'media', 'script'] as const
@@ -38,7 +38,7 @@ export type Setting =
   | (Base<'select'> & { options: Option[]; default?: string | number; display?: 'dropdown' | 'buttons' | 'images'; css?: string })
   | (Base<'color'> & { default?: string; css?: string })
   | (Base<'url'> & { default?: string })
-  | Base<'image' | 'category' | 'product'>
+  | Base<'image' | 'category' | 'product' | 'datetime'>
   | (Base<'collection'> & { products?: number })
   | (Base<'products' | 'banners' | 'reviews'> & { max?: number })
   | (Base<'list'> & { fields: Setting[]; max?: number; default?: Values[] })
@@ -47,7 +47,16 @@ export const GROUPS = ['header', 'footer'] as const
 export type GroupKind = (typeof GROUPS)[number]
 export type Place = PageKind | GroupKind
 
-export type SectionSchema = { name: string; icon?: string; pages: PageKind[]; groups?: GroupKind[]; limit?: number; static?: boolean; settings: Setting[] }
+export type SectionSchema = {
+  name: string
+  icon?: string
+  pages: PageKind[]
+  groups?: GroupKind[]
+  limit?: number
+  static?: boolean
+  manual?: string
+  settings: Setting[]
+}
 
 export const isGroup = (place: string): place is GroupKind => (GROUPS as readonly string[]).includes(place)
 export const allows = (schema: SectionSchema, place: Place) => (isGroup(place) ? (schema.groups ?? []).includes(place) : schema.pages.includes(place))
@@ -61,11 +70,23 @@ export type Theme = {
   manifest: Manifest
   settings: Setting[]
   sections: Record<string, SectionSchema>
-  templates: Record<Exclude<PageKind, 'search'>, Template> & { search?: Template }
+  templates: Record<Exclude<PageKind, 'search' | 'landing'>, Template> & { search?: Template; landing?: Template }
   groups?: Partial<Record<GroupKind, Template>>
   presets?: Record<string, Preset>
 }
 
-export const templateKind = (theme: Theme, page: PageKind): PageKind => (page === 'search' && !theme.templates.search ? 'listing' : page)
+export const templateKind = (theme: Theme, page: PageKind): PageKind =>
+  page === 'search' && !theme.templates.search ? 'listing' : page === 'landing' && !theme.templates.landing ? 'product' : page
 
 export type Config = { settings?: Values; pages?: Partial<Record<PageKind, Template>>; groups?: Partial<Record<GroupKind, Template>> }
+
+export type LandingSettings = {
+  title?: string
+  description?: string
+  image?: { url: string; alt?: string } | null
+  indexable?: boolean
+  header?: boolean
+  footer?: boolean
+}
+
+export type Landing = { settings?: LandingSettings; sections: SectionInstance[] }
