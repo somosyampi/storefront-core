@@ -18,7 +18,7 @@ function visit(address: string, config: Partial<PixelConfig> = {}, stored: Recor
     window: globalThis,
     location: new URL(address),
     localStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) },
-    document: { referrer: '', readyState: 'complete', cookie, head: { append() {} }, createElement: () => ({}) },
+    document: { referrer: '', readyState: 'complete', cookie, head: { append() {} }, createElement: () => ({}), querySelector: () => null },
     navigator: { sendBeacon: (_url: string, body: URLSearchParams) => beacons.push(body) },
     requestIdleCallback: (callback: () => void) => callback(),
     dataLayer: [],

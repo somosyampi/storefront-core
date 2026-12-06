@@ -31,7 +31,7 @@ export type PixelConfig = {
 }
 
 export type PixelEvent =
-  | { type: 'page'; page: PixelPage }
+  | { type: 'page'; page: PixelPage; again?: boolean }
   | { type: 'add_to_cart'; items: Item[]; combo?: boolean }
   | { type: 'remove_from_cart'; items: Item[]; combo?: boolean }
   | { type: 'checkout'; items: Item[]; total?: number }
@@ -174,7 +174,7 @@ function facebook(pixels: Pixel[], events: string | undefined, event: Shared): C
   if (event.type === 'add_to_cart') return track('AddToCart', { content_ids: skuIds(event.items), content_type: 'product', value: total(event.items), currency: BRL })
 
   const { page } = event
-  const start = [...pixels.map(({ pixel_id }) => call('fbq', 'init', pixel_id)), call('fbq', 'track', 'PageView')]
+  const start = event.again ? [] : [...pixels.map(({ pixel_id }) => call('fbq', 'init', pixel_id)), call('fbq', 'track', 'PageView')]
   if (page.kind === 'product')
     return [...start, ...track('ViewContent', { content_ids: [String(page.item.sku)], content_type: 'product', value: page.item.price, currency: BRL, ...(page.landing && { landing_page_id: page.landing }) })]
   if (page.kind === 'search') return [...start, ...track('Search', { content_ids: skuIds(page.items), content_type: 'product', search_string: page.term })]
@@ -211,11 +211,12 @@ function google(accounts: string[], ga4: string | undefined, yampiGa4: string | 
   }
 
   const { page } = event
-  const start = [
+  const configs = [
     ...accounts.map((id) => call('gtag', 'config', id, { groups: ADS_GROUP })),
     ...(ga4 ? [call('gtag', 'config', ga4, { groups: STORE_GROUP })] : []),
     ...(yampiGa4 ? [call('gtag', 'config', yampiGa4, { groups: YAMPI_GROUP })] : []),
   ]
+  const start = event.again ? [] : configs
 
   if (page.kind === 'product') {
     const { item } = page
@@ -251,10 +252,11 @@ function tiktok(pixels: Pixel[], event: Shared): Call[] {
   if (event.type === 'add_to_cart') return [track('AddToCart', { contents: event.items.map(content), value: total(event.items), currency: BRL })]
 
   const { page } = event
-  const start = pixels.flatMap(({ pixel_id }): Call[] => [
+  const loads = pixels.flatMap(({ pixel_id }): Call[] => [
     { to: 'ttq', method: 'load', args: [pixel_id] },
     { to: 'ttq', method: 'page', args: [] },
   ])
+  const start = event.again ? [] : loads
   if (page.kind === 'product') return [...start, track('ViewContent', { contents: [content(page.item)], value: page.item.price, currency: BRL })]
   if (page.kind === 'search') return [...start, track('Search', { contents: page.items.map(content), query: page.term })]
   if (isList(page)) return [...start, track('ViewContent', { contents: page.items.map(content), content_category: page.path ?? page.name })]
@@ -281,7 +283,7 @@ function pinterest(pixels: Pixel[], event: Shared): Call[] {
   }
 
   const { page } = event
-  const start = [...pixels.map(({ pixel_id }) => call('pintrk', 'load', pixel_id)), call('pintrk', 'page')]
+  const start = event.again ? [] : [...pixels.map(({ pixel_id }) => call('pintrk', 'load', pixel_id)), call('pintrk', 'page')]
   if (page.kind === 'product') return [...start, call('pintrk', 'track', 'pagevisit', { line_items: [line(page.item)] })]
   if (page.kind === 'search') return [...start, call('pintrk', 'track', 'search', { search_query: page.term, line_items: page.items.map((item) => line(item)) })]
   if (isList(page)) return [...start, call('pintrk', 'track', 'viewcategory', { line_items: page.items.map((item) => line(item, page.name)) })]
@@ -305,10 +307,11 @@ function kwai(pixels: Pixel[], event: Shared): Call[] {
   if (event.type === 'add_to_cart') return track('addToCart', { contents: event.items.map((item) => content(item)) })
 
   const { page } = event
-  const start = pixels.flatMap(({ pixel_id }): Call[] => [
+  const loads = pixels.flatMap(({ pixel_id }): Call[] => [
     { to: 'kwaiq', method: 'load', args: [pixel_id] },
     { to: 'kwaiq', method: 'page', args: [] },
   ])
+  const start = event.again ? [] : loads
   if (page.kind === 'product') return [...start, ...track('contentView', { contents: [content(page.item)] })]
   if (page.kind === 'search') return [...start, ...track('search', { contents: page.items.map((item) => content(item)), query: page.term })]
   if (isList(page)) return [...start, ...track('contentView', { contents: page.items.map((item) => content(item, page.name)) })]
@@ -319,13 +322,13 @@ function taboola(pixels: Pixel[], event: Shared): Call[] {
   const notify = (name: string) => pixels.map(({ pixel_id }): Call => ({ to: '_tfa', method: 'push', args: [{ notify: 'event', name, id: pixel_id }] }))
 
   if (event.type === 'add_to_cart') return notify('add_to_cart')
-  return [...notify('page_view'), ...(event.page.kind === 'product' ? notify('view_content') : [])]
+  return [...(event.again ? [] : notify('page_view')), ...(event.page.kind === 'product' ? notify('view_content') : [])]
 }
 
 function outbrain(pixels: Pixel[], event: Shared): Call[] {
   if (!pixels.length) return []
   if (event.type === 'add_to_cart') return [call('obApi', 'track', 'AddToCart', {})]
-  return [call('obApi', 'track', 'PAGE_VIEW')]
+  return event.again ? [] : [call('obApi', 'track', 'PAGE_VIEW')]
 }
 
 function ana(config: PixelConfig, event: PixelEvent, visit: Visit): Call[] {
@@ -355,10 +358,10 @@ function ana(config: PixelConfig, event: PixelEvent, visit: Visit): Call[] {
   if (event.type === 'checkout') return [send('store-to-checkout', { cart: { amount: event.total, items: event.items.map((item) => line(item)) } })]
 
   const { page } = event
-  const init = call('ana', 'init', ANA_APP)
-  if (page.kind === 'search') return [init, send('search', { term: page.term, results: page.total })]
+  const init = event.again ? [] : [call('ana', 'init', ANA_APP)]
+  if (page.kind === 'search') return [...init, send('search', { term: page.term, results: page.total })]
   return [
-    init,
+    ...init,
     send(page.kind === 'product' && page.landing ? 'view-landing' : ANA_EVENTS[page.kind], {
       referrer_type: visit.referrer,
       utms: visit.utms,

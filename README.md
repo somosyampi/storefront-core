@@ -60,6 +60,26 @@ build: ele acha os arquivos do tema pelo caminho, com ou sem a extensão, ou pel
 
 Com `--asset-base`, os endereços dos arquivos do tema saem nessa base, e não em `/_yampi/tema/`.
 
+## Listagem sem recarregar
+
+Nas listagens (categoria, coleção, promoção e busca), o script da plataforma troca filtros, ordenação e
+paginação sem recarregar a página. Os links continuam links: sem JavaScript, ou se algo falhar, o
+navegador abre o endereço inteiro.
+
+- O tema marca com `data-yampi-listing` um só elemento, que envolve produtos, filtros, contagem, ordenação
+  e paginação.
+- Um clique num link dessa área para o mesmo caminho, com outra busca, traz a página nova. Também vale o
+  envio de um formulário `GET` dela. O script troca só a área, o `<title>` e o histórico. Voltar e
+  avançar trocam do mesmo jeito, e um clique novo cancela o pedido anterior.
+- Ao filtrar e ordenar, a rolagem fica onde estava; a paginação leva ao começo da área. Um painel de
+  filtros aberto (popover ou `<dialog>`) volta aberto, desde que tenha `id`.
+- Depois de 150 ms sem resposta, a área ganha `aria-busy="true"` e `data-yampi-loading`: o skeleton é só
+  CSS sobre esse atributo, e a animação dele respeita `prefers-reduced-motion`.
+- Depois da troca, a `window` recebe `yampi:listing`, com a área nova em `detail.area`. O `src/client.tsx`
+  do tema monta as ilhas novas e desfaz as que saíram da página.
+- Os pixels e o Ana recebem a lista da página nova, sem os eventos de início, que já saíram na
+  primeira visita.
+
 ## Landing page
 
 A landing page é a página de venda de um produto, em `/pages/{slug}`. Ela é da loja, e não do tema:

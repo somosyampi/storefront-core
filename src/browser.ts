@@ -1,3 +1,4 @@
+import { watchListing } from './listing.ts'
 import { kondutoTags, pixelCalls, pixelScripts, referrerType, type Call, type Item, type PixelConfig, type PixelEvent, type PixelPage, type Visit } from './pixels.ts'
 
 const CART_TOKEN = 'yampi_cart_token'
@@ -122,6 +123,10 @@ export function start(config: PixelConfig) {
   }
 
   const cart = watchCart(config.cart, visit, emit, config.page.kind === 'product' ? config.page.landing : undefined)
+  watchListing((page) => {
+    config.page = page
+    emit({ type: 'page', page, again: true })
+  })
   if (config.checkout) watchCheckout(config.checkout, () => emit({ type: 'checkout', ...cart() }))
 
   const boot = () => {
