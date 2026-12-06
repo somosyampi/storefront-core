@@ -18,6 +18,7 @@ function visit(address: string, config: Partial<PixelConfig> = {}, stored: Recor
     navigator: { sendBeacon: (_url: string, body: URLSearchParams) => beacons.push(body) },
     requestIdleCallback: (callback: () => void) => callback(),
     dataLayer: [],
+    google_tag_params: undefined,
     fetch: async (input: unknown, init?: RequestInit) => {
       sent.push({ input, init })
       return Response.json({ cart: { items: [{ product_id: 7, product_option_id: 70, name: 'Bolsa', price: '10' }] } })
@@ -111,4 +112,11 @@ test('a adição junta o pedido ao que o checkout respondeu de cada SKU', () => 
   assert.deepEqual(addedItems(body, cart), [{ product: 786880, sku: 814659, name: 'Mochila Executiva Lux', price: 199.9, quantity: 2, code: 'ZK2', brand: 'Eleganzio', category: undefined }])
   assert.deepEqual(addedItems('não é json', cart), [])
   assert.deepEqual(addedItems(body, null), [])
+})
+
+test('a página de produto deixa o google_tag_params do remarketing antes das tags', () => {
+  visit('https://loja.example/bolsa/p', { page: { kind: 'product', item: { product: 7, sku: 70, name: 'Bolsa', price: 10, quantity: 1 } } })
+  assert.deepEqual((globalThis as any).google_tag_params, { ecomm_prodid: 70, ecomm_pagetype: 'product', ecomm_totalvalue: 10 })
+  visit('https://loja.example/')
+  assert.equal((globalThis as any).google_tag_params, undefined)
 })

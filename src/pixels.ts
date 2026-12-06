@@ -12,7 +12,7 @@ export type Item = { product: number; sku: number; name: string; price: number; 
 export type PixelPage =
   | { kind: 'home' | 'other' }
   | { kind: 'product'; item: Item }
-  | { kind: 'category' | 'collection' | 'promotion'; name: string; items: Item[] }
+  | { kind: 'category' | 'collection' | 'promotion'; name: string; items: Item[]; path?: string }
   | { kind: 'search'; term: string; items: Item[] }
 
 export type PixelConfig = {
@@ -63,9 +63,11 @@ export function pixelPage(model: Model): PixelPage {
   }
 
   if (model.page === 'listing') {
-    const { context, title, products, extra } = model.listing
+    const { context, slug, title, products, extra } = model.listing
     const items = products.flatMap(cardItem)
-    return context === 'search' ? { kind: 'search', term: extra?.q ?? '', items } : { kind: context, name: title, items }
+    if (context === 'search') return { kind: 'search', term: extra?.q ?? '', items }
+    const parent = context === 'category' && slug.includes('/') ? model.store.categories.find((category) => category.slug === slug.split('/')[0]) : undefined
+    return { kind: context, name: title, items, ...(parent && { path: `${parent.name} > ${title}` }) }
   }
 
   return { kind: 'other' }
@@ -162,7 +164,7 @@ function facebook(pixels: Pixel[], events: string | undefined, event: Shared): C
   const start = [...pixels.map(({ pixel_id }) => call('fbq', 'init', pixel_id)), call('fbq', 'track', 'PageView')]
   if (page.kind === 'product') return [...start, ...track('ViewContent', { content_ids: [String(page.item.sku)], content_type: 'product', value: page.item.price, currency: BRL })]
   if (page.kind === 'search') return [...start, ...track('Search', { content_ids: skuIds(page.items), content_type: 'product', search_string: page.term })]
-  if (isList(page)) return [...start, ...track('ViewCategory', { content_ids: skuIds(page.items), content_type: 'product', content_name: page.name, content_category: page.name })]
+  if (isList(page)) return [...start, ...track('ViewCategory', { content_ids: skuIds(page.items), content_type: 'product', content_name: page.name, content_category: page.path ?? page.name })]
   return start
 }
 
@@ -239,19 +241,19 @@ function tiktok(pixels: Pixel[], event: Shared): Call[] {
   ])
   if (page.kind === 'product') return [...start, track('ViewContent', { contents: [content(page.item)], value: page.item.price, currency: BRL })]
   if (page.kind === 'search') return [...start, track('Search', { contents: page.items.map(content), query: page.term })]
-  if (isList(page)) return [...start, track('ViewContent', { contents: page.items.map(content), content_category: page.name })]
+  if (isList(page)) return [...start, track('ViewContent', { contents: page.items.map(content), content_category: page.path ?? page.name })]
   return start
 }
 
 function pinterest(pixels: Pixel[], event: Shared): Call[] {
   if (!pixels.length) return []
 
-  const line = (item: Item) => ({
+  const line = (item: Item, category = item.category) => ({
     product_name: item.name,
     product_id: String(item.product),
     product_variant_id: String(item.sku),
     product_variant: item.code,
-    product_category: item.category,
+    product_category: category,
     product_brand: item.brand,
     product_price: item.price,
     product_quantity: item.quantity,
@@ -259,14 +261,14 @@ function pinterest(pixels: Pixel[], event: Shared): Call[] {
 
   if (event.type === 'add_to_cart') {
     const { items } = event
-    return [call('pintrk', 'track', 'addtocart', { value: total(items), order_quantity: items.reduce((sum, item) => sum + item.quantity, 0), currency: BRL, line_items: items.map(line) })]
+    return [call('pintrk', 'track', 'addtocart', { value: total(items), order_quantity: items.reduce((sum, item) => sum + item.quantity, 0), currency: BRL, line_items: items.map((item) => line(item)) })]
   }
 
   const { page } = event
   const start = [...pixels.map(({ pixel_id }) => call('pintrk', 'load', pixel_id)), call('pintrk', 'page')]
   if (page.kind === 'product') return [...start, call('pintrk', 'track', 'pagevisit', { line_items: [line(page.item)] })]
-  if (page.kind === 'search') return [...start, call('pintrk', 'track', 'search', { search_query: page.term, line_items: page.items.map(line) })]
-  if (isList(page)) return [...start, call('pintrk', 'track', 'viewcategory', { line_items: page.items.map(line) })]
+  if (page.kind === 'search') return [...start, call('pintrk', 'track', 'search', { search_query: page.term, line_items: page.items.map((item) => line(item)) })]
+  if (isList(page)) return [...start, call('pintrk', 'track', 'viewcategory', { line_items: page.items.map((item) => line(item, page.name)) })]
   return [...start, call('pintrk', 'track', 'pagevisit')]
 }
 

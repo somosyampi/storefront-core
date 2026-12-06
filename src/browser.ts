@@ -220,7 +220,9 @@ function cookie(name: string) {
     ?.slice(name.length + 1)
 }
 
-function stubs({ pixels, ga4, gtm, ana, yampi }: PixelConfig) {
+function stubs({ pixels, ga4, gtm, ana, yampi, page }: PixelConfig) {
+  if (page.kind === 'product') host.google_tag_params = { ecomm_prodid: page.item.sku, ecomm_pagetype: 'product', ecomm_totalvalue: page.item.price }
+
   if (pixels.facebook?.length && !host.fbq) {
     const fbq: any = function () {
       if (fbq.callMethod) fbq.callMethod.apply(fbq, arguments)

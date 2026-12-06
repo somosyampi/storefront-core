@@ -25,16 +25,20 @@ test('a página de produto leva o primeiro SKU, o preço de venda, a marca e a c
   assert.deepEqual(pixelPage(model), product)
 })
 
-test('a vitrine leva os cards com SKU, e a busca leva o termo', () => {
+test('a vitrine leva os cards com SKU e, na subcategoria, o caminho; a busca leva o termo', () => {
   const products = [
     { id: 1, sku_id: 10, name: 'A', prices: { data: { price: 10 } } },
     { id: 2, name: 'B', prices: { data: { price: 20 } } },
   ]
-  const listing = (context: string, extra?: Record<string, string>) => ({ page: 'listing', listing: { context, title: 'Bolsas', products, extra } }) as unknown as Model
+  const store = { categories: [{ id: 1, name: 'Acessórios', slug: 'acessorios' }] }
+  const listing = (context: string, slug: string, extra?: Record<string, string>) =>
+    ({ page: 'listing', store, listing: { context, slug, title: 'Bolsas', products, extra, total: 2 } }) as unknown as Model
   const items = [{ product: 1, sku: 10, name: 'A', price: 10, quantity: 1 }]
 
-  assert.deepEqual(pixelPage(listing('category')), { kind: 'category', name: 'Bolsas', items })
-  assert.deepEqual(pixelPage(listing('search', { q: 'bolsa' })), { kind: 'search', term: 'bolsa', items })
+  assert.deepEqual(pixelPage(listing('category', 'bolsas')), { kind: 'category', name: 'Bolsas', items })
+  assert.deepEqual(pixelPage(listing('category', 'acessorios/bolsas')), { kind: 'category', name: 'Bolsas', items, path: 'Acessórios > Bolsas' })
+  assert.deepEqual(pixelPage(listing('collection', 'acessorios/l')), { kind: 'collection', name: 'Bolsas', items })
+  assert.deepEqual(pixelPage(listing('search', '', { q: 'bolsa' })), { kind: 'search', term: 'bolsa', items })
   assert.deepEqual(pixelPage({ page: 'home' } as Model), { kind: 'home' })
   assert.deepEqual(pixelPage({ page: 'not-found' } as Model), { kind: 'other' })
 })
@@ -74,6 +78,18 @@ test('com o skip_cart, a adição vai a todos os serviços; sem ele, só ao Goog
   )
   assert.equal((google[1].args[2] as { value: number }).value, 399.8)
   assert.deepEqual(pixelCalls(config({ pixels, ga4: 'G-1' }), added, visit), google)
+})
+
+test('na subcategoria, a Meta e o TikTok levam o caminho da categoria, e o Pinterest, o nome dela em cada item', () => {
+  const page: PixelPage = { kind: 'category', name: 'Bolsas', path: 'Acessórios > Bolsas', items: [{ product: 1, sku: 10, name: 'A', price: 10, quantity: 1 }] }
+  const pixels = { facebook: [{ id: 1, pixel_id: '111' }], tiktok: [{ id: 4, pixel_id: 'TT' }], pinterest: [{ id: 5, pixel_id: 'PIN' }] }
+  const calls = pixelCalls(config({ pixels, page }), { type: 'page', page }, visit)
+  const data = (target: string, index: number) => to(calls, target).at(-1)?.args[index] as Record<string, any>
+
+  assert.equal(data('fbq', 3).content_name, 'Bolsas')
+  assert.equal(data('fbq', 3).content_category, 'Acessórios > Bolsas')
+  assert.equal(data('ttq', 1).content_category, 'Acessórios > Bolsas')
+  assert.equal(data('pintrk', 2).line_items[0].product_category, 'Bolsas')
 })
 
 test('o Google Ads ganha o prefixo AW- e o GA4 da loja fica no grupo dela', () => {
