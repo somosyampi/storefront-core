@@ -7,13 +7,13 @@ type Service = 'facebook' | 'google' | 'tiktok' | 'pinterest' | 'kwai' | 'tabool
 export type Pixel = { id: number; pixel_id: string; facebook_type?: string | null }
 export type Pixels = Partial<Record<Service, Pixel[]>>
 
-export type Item = { product: number; sku: number; name: string; price: number; quantity: number; code?: string; brand?: string; category?: string }
+export type Item = { product: number; sku: number; name: string; price: number; quantity: number; code?: string; brand?: string; category?: string; discount?: boolean }
 
 export type PixelPage =
   | { kind: 'home' | 'other' }
-  | { kind: 'product'; item: Item }
+  | { kind: 'product'; item: Item; reviews?: number; questions?: number }
   | { kind: 'category' | 'collection' | 'promotion'; name: string; items: Item[]; path?: string }
-  | { kind: 'search'; term: string; items: Item[] }
+  | { kind: 'search'; term: string; items: Item[]; total?: number }
 
 export type PixelConfig = {
   store: { id: number; alias: string }
@@ -25,11 +25,16 @@ export type PixelConfig = {
   konduto?: string
   events?: string
   cart: string
+  checkout?: string
   skipCart?: boolean
   page: PixelPage
 }
 
-export type PixelEvent = { type: 'page'; page: PixelPage } | { type: 'add_to_cart'; items: Item[] }
+export type PixelEvent =
+  | { type: 'page'; page: PixelPage }
+  | { type: 'add_to_cart'; items: Item[]; combo?: boolean }
+  | { type: 'remove_from_cart'; items: Item[] }
+  | { type: 'checkout'; items: Item[]; total?: number }
 
 type Shared = Extract<PixelEvent, { type: 'page' | 'add_to_cart' }>
 
@@ -51,21 +56,27 @@ const ANA_EVENTS = {
   promotion: 'view-promotion',
   other: 'pageview',
 } as const
+const ANA_PATHS = { home: 'home', product: 'product', category: 'category', collection: 'category', search: 'category', promotion: 'promotion', other: 'pages' } as const
 
 export function pixelPage(model: Model): PixelPage {
   if (model.page === 'home') return { kind: 'home' }
 
   if (model.page === 'product') {
-    const { id, name, prices, skus, brand, trail } = model.product
+    const { id, name, prices, skus, brand, trail, totals } = model.product
     const [sku] = skus
     if (!sku) return { kind: 'other' }
-    return { kind: 'product', item: { product: id, sku: sku.id, name, price: prices.price, quantity: 1, code: sku.sku ?? undefined, brand, category: trail.at(-1)?.name } }
+    return {
+      kind: 'product',
+      item: { product: id, sku: sku.id, name, price: prices.price, quantity: 1, code: sku.sku ?? undefined, brand, category: trail.at(-1)?.name },
+      reviews: totals[0],
+      questions: totals[1],
+    }
   }
 
   if (model.page === 'listing') {
-    const { context, slug, title, products, extra } = model.listing
+    const { context, slug, title, products, extra, total } = model.listing
     const items = products.flatMap(cardItem)
-    if (context === 'search') return { kind: 'search', term: extra?.q ?? '', items }
+    if (context === 'search') return { kind: 'search', term: extra?.q ?? '', items, total }
     const parent = context === 'category' && slug.includes('/') ? model.store.categories.find((category) => category.slug === slug.split('/')[0]) : undefined
     return { kind: context, name: title, items, ...(parent && { path: `${parent.name} > ${title}` }) }
   }
@@ -185,6 +196,8 @@ function google(accounts: string[], ga4: string | undefined, yampiGa4: string | 
     quantity: item.quantity,
   })
 
+  if (event.type === 'checkout') return []
+  if (event.type === 'remove_from_cart') return store('remove_from_cart', { currency: BRL, value: total(event.items), items: event.items.map(storeItem) })
   if (event.type === 'add_to_cart') {
     const { items } = event
     const value = total(items)
@@ -313,24 +326,46 @@ function outbrain(pixels: Pixel[], event: Shared): Call[] {
 }
 
 function ana(config: PixelConfig, event: PixelEvent, visit: Visit): Call[] {
-  if (!config.ana || event.type !== 'page') return []
+  if (!config.ana) return []
+
+  const send = (name: string, params: object) =>
+    call('ana', 'event', name, { store_id: config.store.id, store_profile: ANA_PROFILE, session_id: visit.session, store_alias: config.store.alias, ...params })
+  const line = (item: Item, amount = item.price) => ({ name: item.name, amount, sku: item.code, qtd: item.quantity, has_discount: item.discount })
+
+  if (event.type === 'add_to_cart') {
+    const { page } = config
+    const added = (item: Item, amount?: number) => ({
+      ...line(item, amount),
+      ...(page.kind === 'product' && page.item.product === item.product && { has_review: (page.reviews ?? 0) > 0, has_doubts: (page.questions ?? 0) > 0 }),
+    })
+    const path = ANA_PATHS[page.kind]
+    return [
+      event.combo
+        ? send('add-to-cart', { path, is_buy_together: true, products: event.items.map((item) => added(item)) })
+        : send('add-to-cart', { path, product: added(event.items[0], total(event.items)) }),
+    ]
+  }
+  if (event.type === 'remove_from_cart') {
+    const lines = event.items.map((item) => line(item, total([item])))
+    return [send('remove-from-cart', lines.length > 1 ? { is_buy_together: true, products: lines } : { product: lines[0] })]
+  }
+  if (event.type === 'checkout') return [send('store-to-checkout', { cart: { amount: event.total, items: event.items.map((item) => line(item)) } })]
 
   const { page } = event
-  if (page.kind === 'search') return []
-  const params = {
-    store_id: config.store.id,
-    store_profile: ANA_PROFILE,
-    session_id: visit.session,
-    store_alias: config.store.alias,
-    referrer_type: visit.referrer,
-    utms: visit.utms,
-    ...(page.kind === 'product' && {
-      content_type: 'sku',
-      content_ids: [page.item.sku],
-      product_id: page.item.product,
-      ...(visit.recommendation && { recomm_id: Number(visit.recommendation) || visit.recommendation }),
+  const init = call('ana', 'init', ANA_APP)
+  if (page.kind === 'search') return [init, send('search', { term: page.term, results: page.total })]
+  return [
+    init,
+    send(ANA_EVENTS[page.kind], {
+      referrer_type: visit.referrer,
+      utms: visit.utms,
+      ...(page.kind === 'product' && {
+        content_type: 'sku',
+        content_ids: [page.item.sku],
+        product_id: page.item.product,
+        ...(visit.recommendation && { recomm_id: Number(visit.recommendation) || visit.recommendation }),
+      }),
+      ...(isList(page) && { content_type: 'sku', content_ids: page.items.map((item) => item.sku) }),
     }),
-    ...(isList(page) && { content_type: 'sku', content_ids: page.items.map((item) => item.sku) }),
-  }
-  return [call('ana', 'init', ANA_APP), call('ana', 'event', ANA_EVENTS[page.kind], params)]
+  ]
 }

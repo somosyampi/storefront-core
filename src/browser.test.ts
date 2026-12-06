@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addedItems, start, utmsFrom, withFields } from './browser.ts'
+import { addedItems, removedItems, start, utmsFrom, withFields } from './browser.ts'
 import type { PixelConfig } from './pixels.ts'
 
 const CART = 'https://pay.example/cart/items'
 const DAY = 24 * 60 * 60 * 1000
 
-function visit(address: string, config: Partial<PixelConfig> = {}, stored: Record<string, string> = {}, cookie = '') {
+const BAG = { items: [{ product_id: 7, product_option_id: 70, name: 'Bolsa', price: '10' }] }
+
+function visit(address: string, config: Partial<PixelConfig> = {}, stored: Record<string, string> = {}, cookie = '', cart = (_init?: RequestInit): object => BAG) {
   const storage = new Map(Object.entries(stored))
   const sent: { input: unknown; init?: RequestInit }[] = []
   const beacons: URLSearchParams[] = []
+  const listeners: ((event: { destination: { url: string } }) => void)[] = []
   const fakes = {
     window: globalThis,
     location: new URL(address),
@@ -18,15 +21,23 @@ function visit(address: string, config: Partial<PixelConfig> = {}, stored: Recor
     navigator: { sendBeacon: (_url: string, body: URLSearchParams) => beacons.push(body) },
     requestIdleCallback: (callback: () => void) => callback(),
     dataLayer: [],
+    ana: undefined,
     google_tag_params: undefined,
+    navigation: { addEventListener: (_type: string, listener: (typeof listeners)[number]) => listeners.push(listener) },
     fetch: async (input: unknown, init?: RequestInit) => {
       sent.push({ input, init })
-      return Response.json({ cart: { items: [{ product_id: 7, product_option_id: 70, name: 'Bolsa', price: '10' }] } })
+      return Response.json({ cart: cart(init) })
     },
   }
   for (const [name, value] of Object.entries(fakes)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
   start({ store: { id: 1, alias: 'loja' }, pixels: {}, cart: CART, page: { kind: 'home' }, ...config })
-  return { storage, sent, beacons, body: () => JSON.parse(sent.at(-1)?.init?.body as string) }
+  return {
+    storage,
+    sent,
+    beacons,
+    body: () => JSON.parse(sent.at(-1)?.init?.body as string),
+    navigate: (url: string) => listeners.forEach((listener) => listener({ destination: { url } })),
+  }
 }
 
 const add = () => fetch(CART, { method: 'POST', body: '{"product_option_id":[70],"quantity":[1]}' })
@@ -105,13 +116,28 @@ test('a adição junta o pedido ao que o checkout respondeu de cada SKU', () => 
   const body = JSON.stringify({ product_option_id: [814659, 5], quantity: [2, 1] })
   const cart = {
     items: [
-      { id: 1, product_id: 786880, product_option_id: 814659, name: 'Mochila Executiva Lux', price: '199.90', sku: 'ZK2', brand: { name: 'Eleganzio' }, categories: [] },
+      { id: 1, product_id: 786880, product_option_id: 814659, name: 'Mochila Executiva Lux', price: '199.90', sku: 'ZK2', brand: { name: 'Eleganzio' }, categories: [], has_price_discount: true },
       { id: 2, product_id: 9, product_option_id: 90, name: 'Outro', price: '10.00' },
     ],
   }
-  assert.deepEqual(addedItems(body, cart), [{ product: 786880, sku: 814659, name: 'Mochila Executiva Lux', price: 199.9, quantity: 2, code: 'ZK2', brand: 'Eleganzio', category: undefined }])
+  assert.deepEqual(addedItems(body, cart), [
+    { product: 786880, sku: 814659, name: 'Mochila Executiva Lux', price: 199.9, quantity: 2, code: 'ZK2', brand: 'Eleganzio', category: undefined, discount: true },
+  ])
   assert.deepEqual(addedItems('não é json', cart), [])
   assert.deepEqual(addedItems(body, null), [])
+})
+
+test('a remoção é o que estava no carrinho e não voltou, com o kit inteiro', () => {
+  const line = (id: number, quantity: number) => ({ id, product_id: id, product_option_id: id * 10, name: `Item ${id}`, price: '10.00', quantity })
+  const before = { items: [line(1, 2), line(2, 1), line(3, 1)] }
+  assert.deepEqual(
+    removedItems(before, { items: [line(1, 2)] }).map(({ sku, quantity }) => [sku, quantity]),
+    [
+      [20, 1],
+      [30, 1],
+    ],
+  )
+  assert.deepEqual(removedItems(null, { items: [] }), [])
 })
 
 test('a página de produto deixa o google_tag_params do remarketing antes das tags', () => {
@@ -119,4 +145,31 @@ test('a página de produto deixa o google_tag_params do remarketing antes das ta
   assert.deepEqual((globalThis as any).google_tag_params, { ecomm_prodid: 70, ecomm_pagetype: 'product', ecomm_totalvalue: 10 })
   visit('https://loja.example/')
   assert.equal((globalThis as any).google_tag_params, undefined)
+})
+
+test('a remoção sai do carrinho que o checkout mostrou antes, e a ida ao checkout leva o carrinho de agora', async () => {
+  const line = (id: number) => ({ id, product_id: id, product_option_id: id * 10, name: `Item ${id}`, price: '10.00', quantity: 1, sku: `S${id}`, has_price_discount: false })
+  const carts = { full: { items: [line(1), line(2)], prices: { total: '20.00' } }, left: { items: [line(1)], prices: { total: '10.00' } } }
+  const page = visit('https://loja.example/', { ga4: 'G-1', ana: 'https://cdn.example/ana', checkout: 'https://pay.example/cart?store_token=t' }, {}, '', (init) =>
+    init?.method === 'DELETE' ? carts.left : carts.full,
+  )
+  await fetch('https://pay.example/cart/json?cart_token=x')
+  await fetch(`${CART}/2/delete`, { method: 'DELETE', body: '{}' })
+  await new Promise((resolve) => setTimeout(resolve))
+  page.navigate('https://loja.example/bolsas')
+  page.navigate('https://pay.example/cart?store_token=t&cart_token=x')
+
+  const removed = (globalThis as any).dataLayer.filter((entry: IArguments) => entry[1] === 'remove_from_cart')
+  assert.deepEqual(
+    removed.map((entry: IArguments) => entry[2].items.map((item: { item_id: string }) => item.item_id)),
+    [['20']],
+  )
+  const [view, ...events] = (globalThis as any).ana.queue.filter((entry: IArguments) => entry[0] === 'event').map((entry: IArguments) => [entry[1], entry[2]])
+  const base = { store_id: 1, store_profile: 'store_v2', session_id: view[1].session_id, store_alias: 'loja' }
+  const item = (id: number) => ({ name: `Item ${id}`, sku: `S${id}`, qtd: 1, has_discount: false })
+  assert.equal(view[0], 'view-home')
+  assert.deepEqual(events, [
+    ['remove-from-cart', { ...base, product: { ...item(2), amount: 10 } }],
+    ['store-to-checkout', { ...base, cart: { amount: 10, items: [{ ...item(1), amount: 10 }] } }],
+  ])
 })
