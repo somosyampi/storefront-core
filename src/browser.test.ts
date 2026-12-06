@@ -131,19 +131,14 @@ test('a adição junta o pedido ao que o checkout respondeu de cada SKU', () => 
   assert.equal(addedItems('{"product_option_id":[90]}', { items: [{ ...cart.items[1], quantity: 3 }] })[0].quantity, 1)
 })
 
-test('a remoção é o que estava no carrinho e não voltou, com o kit inteiro, e só o "compre junto" é combo', () => {
-  const line = (id: number, quantity: number, kit_id: number | null = null) => ({ id, product_id: id, product_option_id: id * 10, name: `Item ${id}`, price: '10.00', quantity, kit_id })
-  const kit = removal({ items: [line(1, 2), line(2, 1), line(3, 1)] }, { items: [line(1, 2)] })
-  assert.deepEqual(
-    kit?.items.map(({ sku, quantity }) => [sku, quantity]),
-    [
-      [20, 1],
-      [30, 1],
-    ],
-  )
-  assert.equal(kit?.combo, false)
-  assert.equal(removal({ items: [line(1, 1), line(2, 1, 9), line(3, 1, 9)] }, { items: [line(1, 1)] })?.combo, true)
-  assert.equal(removal(null, { items: [] }), null)
+test('a remoção leva o item pedido e o kit ou o "compre junto" dele que saíram, e só o "compre junto" é combo', () => {
+  const line = (id: number, group: { bundle_id?: number; kit_id?: number } = {}) => ({ id, product_id: id, product_option_id: id * 10, name: `Item ${id}`, price: '10.00', quantity: 1, ...group })
+  const kit = removal({ items: [line(1), line(2, { bundle_id: 5 }), line(3, { bundle_id: 5 })] }, { items: [line(1)] }, 2)
+  assert.deepEqual([kit?.items.map(({ sku }) => sku), kit?.combo], [[20, 30], false])
+  const combo = removal({ items: [line(1), line(2, { kit_id: 9 }), line(3, { kit_id: 9 })] }, { items: [line(1)] }, 3)
+  assert.deepEqual([combo?.items.map(({ sku }) => sku), combo?.combo], [[20, 30], true])
+  assert.equal(removal({ items: [line(1), line(2)] }, { items: [line(1), line(2)] }, 2), null)
+  assert.equal(removal(null, { items: [] }, 1), null)
 })
 
 test('a resposta de uma leitura antiga não volta o carrinho para antes da remoção', async () => {
@@ -243,6 +238,31 @@ test('a leitura que cruza uma mudança e a resposta de uma mudança mais antiga 
     ['Item 2', 'Item 1'],
   )
   assert.deepEqual(leaving(), ['Item 3'])
+})
+
+test('duas remoções sobrepostas contam cada item uma vez só', async () => {
+  const line = (id: number) => ({ id, product_id: id, product_option_id: id * 10, name: `Item ${id}`, price: '10.00', quantity: 1 })
+  const answers: object[] = [{ items: [line(1), line(2)] }, { items: [line(2)] }, { items: [] }]
+  const releases: (() => void)[] = []
+  const later = () => {
+    const cart = answers.shift()!
+    return new Promise<object>((resolve) => releases.push(() => resolve(cart)))
+  }
+  visit('https://loja.example/', { ana: 'https://cdn.example/ana' }, {}, '', later)
+  const settle = () => new Promise((resolve) => setTimeout(resolve))
+
+  const loading = fetch('https://pay.example/cart/json?cart_token=x')
+  releases.shift()!()
+  await loading
+  await settle()
+  const first = fetch(`${CART}/1/delete`, { method: 'DELETE', body: '{}' })
+  const second = fetch(`${CART}/2/delete`, { method: 'DELETE', body: '{}' })
+  releases.splice(0).forEach((release) => release())
+  await Promise.all([first, second])
+  await settle()
+
+  const removed = (globalThis as any).ana.queue.filter((entry: IArguments) => entry[1] === 'remove-from-cart').map((entry: IArguments) => entry[2].product.name)
+  assert.deepEqual(removed, ['Item 1', 'Item 2'])
 })
 
 test('a compra direta, que vai ao /checkout, também conta como ida ao checkout; outra página do checkout, não', () => {

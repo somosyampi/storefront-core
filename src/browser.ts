@@ -18,6 +18,7 @@ type CheckoutItem = {
   brand?: { name?: string } | null
   categories?: { name?: string }[]
   has_price_discount?: boolean
+  bundle_id?: number | null
   kit_id?: number | null
 }
 type CheckoutCart = { items?: CheckoutItem[]; prices?: { total?: number | string } }
@@ -69,11 +70,15 @@ export function addedItems(body: string, cart: CheckoutCart | null | undefined):
   })
 }
 
-// O checkout tira o kit inteiro pelo id de um item: o que saiu é o que não voltou.
-export function removal(before: CheckoutCart | null, after: CheckoutCart): Extract<PixelEvent, { type: 'remove_from_cart' }> | null {
+// O checkout tira pelo id de um item o kit ou o "compre junto" inteiro dele.
+export function removal(before: CheckoutCart | null, after: CheckoutCart, id: number): Extract<PixelEvent, { type: 'remove_from_cart' }> | null {
+  const target = before?.items?.find((item) => item.id === id)
+  if (!target) return null
   const kept = new Set((after.items ?? []).map((item) => item.id))
-  const gone = (before?.items ?? []).filter((item) => !kept.has(item.id))
-  return gone.length ? { type: 'remove_from_cart', items: gone.map((item) => toItem(item)), combo: gone.some((item) => Boolean(item.kit_id)) } : null
+  const together = (item: CheckoutItem) =>
+    item.id === id || (!!target.bundle_id && item.bundle_id === target.bundle_id) || (!!target.kit_id && item.kit_id === target.kit_id)
+  const gone = (before?.items ?? []).filter((item) => together(item) && !kept.has(item.id))
+  return gone.length ? { type: 'remove_from_cart', items: gone.map((item) => toItem(item)), combo: Boolean(target.kit_id) } : null
 }
 
 const isCombo = (body: string) => {
@@ -187,7 +192,8 @@ function watchCart(cart: string, { utms, recommendation }: Visit, emit: (event: 
           const added = addedItems(sent, data.cart)
           if (added.length) emit({ type: 'add_to_cart', items: added, combo: isCombo(sent) })
         } else if (method === 'DELETE') {
-          const removed = removal(before, data.cart)
+          const id = url.pathname.match(/\/(\d+)\/delete$/)?.[1]
+          const removed = id && removal(before, data.cart, Number(id))
           if (removed) emit(removed)
         }
       })
