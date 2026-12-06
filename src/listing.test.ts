@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { test, type TestContext } from 'node:test'
+import { createListing, listingTarget, paging, SWAPPED, type Loaded } from './listing.ts'
+import { pixelCalls, type PixelConfig, type PixelPage } from './pixels.ts'
+
+const BASE = 'https://loja.example/bolsas'
+const at = (search: string) => new URL(`${BASE}${search}`)
+const page: PixelPage = { kind: 'category', name: 'Bolsas', items: [{ product: 1, sku: 10, name: 'Hobo', price: 99, quantity: 1 }] }
+
+function setup(t: TestContext, answer: (url: URL) => Response | Promise<Response>, slow = 150) {
+  const events = new EventTarget()
+  Object.defineProperty(globalThis, 'dispatchEvent', { value: events.dispatchEvent.bind(events), configurable: true, writable: true })
+  const log: string[] = []
+  const pages: PixelPage[] = []
+  const swapped: unknown[] = []
+  events.addEventListener(SWAPPED, (event) => swapped.push((event as CustomEvent).detail.area))
+  const pending: AbortSignal[] = []
+  const listing = createListing({
+    fetch: async (url, init) => {
+      pending.push(init.signal as AbortSignal)
+      return answer(url)
+    },
+    parse: (html) => (html.includes('data-yampi-listing') ? ({ title: html.replace(/<[^>]*>/g, ''), area: { html } as unknown as Element, page } satisfies Loaded) : null),
+    view: {
+      busy: (on) => log.push(on ? 'busy' : 'idle'),
+      swap: (loaded, url, mode, isPaging) => log.push(`swap ${url.search} ${mode}${isPaging ? ' paging' : ''} ${loaded.title}`),
+      assign: (url) => log.push(`assign ${url.search}`),
+    },
+    onPage: (next) => pages.push(next),
+    slow,
+  })
+  t.after(() => Reflect.deleteProperty(globalThis, 'dispatchEvent'))
+  return { listing, log, pages, swapped, pending }
+}
+
+const html = (body: string) => new Response(`<main data-yampi-listing>${body}</main>`)
+
+test('o link da listagem vale só no mesmo caminho e com outra busca; a paginação muda só a página', () => {
+  assert.equal(listingTarget('/bolsas?sort_by=price', BASE)?.href, `${BASE}?sort_by=price`)
+  assert.equal(listingTarget('?page=2', `${BASE}?page=1`)?.href, `${BASE}?page=2`)
+  for (const href of ['/sapatos?sort_by=price', 'https://outra.example/bolsas?x=1', '/bolsas', '#topo', 'http://[']) assert.equal(listingTarget(href, BASE), null, href)
+  assert.equal(paging(at('?sort_by=price&page=1'), at('?page=2&sort_by=price')), true)
+  assert.equal(paging(at('?page=2'), at('?page=2&brand_id[]=3')), false)
+  assert.equal(paging(at(''), at('?sort_by=price')), false)
+})
+
+test('a troca mostra a página nova, entra no histórico, avisa as ilhas e manda a lista aos pixels', async (t) => {
+  const { listing, log, pages, swapped } = setup(t, () => html('nova'))
+  await listing.go(at('?page=2'), 'push', at(''))
+  assert.deepEqual(log, ['idle', 'swap ?page=2 push paging nova'])
+  assert.deepEqual(pages, [page])
+  assert.equal(swapped.length, 1)
+  await listing.go(at('?sort_by=price'), 'pop', at('?page=2'))
+  assert.equal(log.at(-1), 'swap ?sort_by=price pop nova')
+})
+
+test('o clique novo cancela o pedido anterior, que não troca nada nem manda evento', async (t) => {
+  const answers: ((response: Response) => void)[] = []
+  const { listing, log, pages, pending } = setup(t, () => new Promise((resolve) => answers.push(resolve)))
+  const first = listing.go(at('?page=2'), 'push', at(''))
+  const second = listing.go(at('?page=3'), 'push', at('?page=2'))
+  assert.equal(pending[0].aborted, true)
+  answers[1](html('terceira'))
+  answers[0](html('segunda'))
+  await Promise.all([first, second])
+  assert.deepEqual(log, ['idle', 'swap ?page=3 push paging terceira'])
+  assert.equal(pages.length, 1)
+})
+
+test('erro, resposta que não é ok, redirecionamento e página sem a área abrem o endereço inteiro, sem evento', async (t) => {
+  const redirected = html('outra')
+  Object.defineProperty(redirected, 'redirected', { value: true })
+  const answers: (() => Response)[] = [
+    () => {
+      throw new TypeError('rede')
+    },
+    () => new Response('', { status: 500 }),
+    () => redirected,
+    () => new Response('<main>sem a área</main>'),
+  ]
+  for (const answer of answers) {
+    const { listing, log, pages, swapped } = setup(t, answer)
+    await listing.go(at('?page=2'), 'push', at(''))
+    assert.deepEqual(log, ['idle', 'assign ?page=2'])
+    assert.deepEqual([pages.length, swapped.length], [0, 0])
+  }
+})
+
+test('a resposta lenta marca a área como carregando, e a rápida não', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let finish = (_: Response) => {}
+  const { listing, log } = setup(t, () => new Promise((resolve) => (finish = resolve)))
+  const slow = listing.go(at('?page=2'), 'push', at(''))
+  t.mock.timers.tick(150)
+  assert.deepEqual(log, ['busy'])
+  await Promise.resolve()
+  finish(html('x'))
+  await slow
+  assert.deepEqual(log.slice(0, 2), ['busy', 'idle'])
+  const quick = setup(t, () => html('y'))
+  await quick.listing.go(at('?page=3'), 'push', at(''))
+  assert.equal(quick.log.includes('busy'), false)
+})
+
+test('a lista da página nova vai aos pixels sem os eventos de início, que já saíram na primeira visita', () => {
+  const config: PixelConfig = { store: { id: 1, alias: 'loja' }, pixels: { facebook: [{ id: 1, pixel_id: '111' }], tiktok: [{ id: 2, pixel_id: 'tt' }] }, ga4: 'G-1', ana: 'https://ana.example', cart: 'https://pay.example/cart/items', page }
+  const visit = { referrer: 'direct', utms: {} }
+  const methods = (again: boolean) => pixelCalls(config, { type: 'page', page, again }, visit).map((call) => `${call.to}.${call.method ?? ''}${call.args.slice(0, 2).join(',')}`)
+  assert.deepEqual(methods(true), ['fbq.trackSingle,111', 'ttq.trackViewContent,[object Object]', 'gtag.event,view_item_list', 'ana.event,view-category'])
+  assert.ok(methods(false).includes('fbq.init,111') && methods(false).includes('gtag.config,G-1') && methods(false).includes('ana.init,rocket'))
+})
