@@ -23,7 +23,10 @@ function setup(t: TestContext, answer: (url: URL) => Response | Promise<Response
     parse: (html) => (html.includes('data-yampi-listing') ? ({ title: html.replace(/<[^>]*>/g, ''), area: { html } as unknown as Element, page } satisfies Loaded) : null),
     view: {
       busy: (on) => log.push(on ? 'busy' : 'idle'),
-      swap: (loaded, url, mode, isPaging) => log.push(`swap ${url.search} ${mode}${isPaging ? ' paging' : ''} ${loaded.title}`),
+      swap: (loaded, url, mode, isPaging) => {
+        log.push(`swap ${url.search} ${mode}${isPaging ? ' paging' : ''} ${loaded.title}`)
+        return { inserted: loaded.title } as unknown as Element
+      },
       assign: (url) => log.push(`assign ${url.search}`),
     },
     onPage: (next) => pages.push(next),
@@ -49,7 +52,7 @@ test('a troca mostra a página nova, entra no histórico, avisa as ilhas e manda
   await listing.go(at('?page=2'), 'push', at(''))
   assert.deepEqual(log, ['idle', 'swap ?page=2 push paging nova'])
   assert.deepEqual(pages, [page])
-  assert.equal(swapped.length, 1)
+  assert.deepEqual(swapped, [{ inserted: 'nova' }])
   await listing.go(at('?sort_by=price'), 'pop', at('?page=2'))
   assert.equal(log.at(-1), 'swap ?sort_by=price pop nova')
 })

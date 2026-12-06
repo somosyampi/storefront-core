@@ -6,7 +6,7 @@ export const SWAPPED = 'yampi:listing'
 
 type Mode = 'push' | 'pop'
 export type Loaded = { title: string; area: Element; page?: PixelPage }
-type View = { busy(on: boolean): void; swap(loaded: Loaded, url: URL, mode: Mode, paging: boolean): void; assign(url: URL): void }
+type View = { busy(on: boolean): void; swap(loaded: Loaded, url: URL, mode: Mode, paging: boolean): Element | null; assign(url: URL): void }
 
 export function listingTarget(href: string, current: string): URL | null {
   let url: URL
@@ -60,8 +60,9 @@ export function createListing({
       current = null
       view.busy(false)
       if (!loaded) return view.assign(url)
-      view.swap(loaded, url, mode, mode === 'push' && paging(from, url))
-      dispatchEvent(new CustomEvent(SWAPPED, { detail: { area: loaded.area } }))
+      const area = view.swap(loaded, url, mode, mode === 'push' && paging(from, url))
+      if (!area) return
+      dispatchEvent(new CustomEvent(SWAPPED, { detail: { area } }))
       if (loaded.page) onPage(loaded.page)
     },
   }
@@ -89,7 +90,10 @@ const swapView: View = {
   },
   swap(loaded, url, mode, paging) {
     const old = document.querySelector(`[${LISTING}]`)
-    if (!old) return location.assign(url)
+    if (!old) {
+      location.assign(url)
+      return null
+    }
     // O painel de filtros aberto volta aberto: o novo, com o mesmo id, substitui o antigo.
     const open = [...old.querySelectorAll<HTMLElement>('[popover]:popover-open, dialog[open]')].flatMap((panel) => (panel.id ? [[panel.id, panel.matches(':modal')] as const] : []))
     const next = document.importNode(loaded.area, true)
@@ -102,20 +106,25 @@ const swapView: View = {
       else panel?.showPopover?.()
     }
     if (paging) next.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' })
+    return next
   },
   assign: (url) => location.assign(url),
 }
 
 export function watchListing(onPage: (page: PixelPage) => void) {
   if (!document.querySelector(`[${LISTING}]`)) return
-  const listing = createListing({ fetch: (url, init) => fetch(url, init), parse: parseListing, view: swapView, onPage })
-  let here = location.href
-
-  const go = (url: URL, mode: Mode) => {
-    const from = new URL(here)
-    here = url.href
-    void listing.go(url, mode, from)
+  // O endereço mostrado só muda com a troca: um pedido ainda pendente não conta para a paginação nem para o popstate.
+  let shown = location.href
+  const view: View = {
+    ...swapView,
+    swap(...args) {
+      const area = swapView.swap(...args)
+      if (area) shown = args[1].href
+      return area
+    },
   }
+  const listing = createListing({ fetch: (url, init) => fetch(url, init), parse: parseListing, view, onPage })
+  const go = (url: URL, mode: Mode) => void listing.go(url, mode, new URL(shown))
 
   document.addEventListener('click', (event) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -129,7 +138,8 @@ export function watchListing(onPage: (page: PixelPage) => void) {
 
   document.addEventListener('submit', (event) => {
     const form = event.target as HTMLFormElement
-    if (event.defaultPrevented || form.method !== 'get' || !form.closest(`[${LISTING}]`)) return
+    const own = event.submitter && ['formaction', 'formmethod', 'formtarget'].some((name) => event.submitter!.hasAttribute(name))
+    if (event.defaultPrevented || own || form.method !== 'get' || (form.target && form.target !== '_self') || !form.closest(`[${LISTING}]`)) return
     const action = new URL(form.action, location.href)
     action.search = new URLSearchParams([...new FormData(form, event.submitter)].filter((entry): entry is [string, string] => typeof entry[1] === 'string')).toString()
     const url = listingTarget(action.href, location.href)
@@ -139,7 +149,7 @@ export function watchListing(onPage: (page: PixelPage) => void) {
   })
 
   addEventListener('popstate', () => {
-    if (location.href.split('#')[0] === here.split('#')[0]) return
+    if (location.href.split('#')[0] === shown.split('#')[0]) return
     go(new URL(location.href), 'pop')
   })
 }
