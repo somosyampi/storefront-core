@@ -77,6 +77,7 @@ com `templates/landing.json` a desenha.
   pedir. Num tema sem `templates/landing.json`, monta a página do produto.
 - `manual`, no schema de uma seção, é o aviso que o editor mostra com ela na página: o número dela é
   do lojista, e não um dado da loja.
+- Nos pixels, a landing page é a página do produto dela, com o `landing_page_id` na Meta, no GA4 e no Ana (`view-landing`). A adição ao carrinho leva `metadata[source_platform]=landing_page`, `metadata[landing_page_id]` e o `landing_page_id` de cada item.
 - O kit só cresce: campo novo entra com padrão, e tirar ou renomear um campo pede um tipo novo.
 
 ## Desenvolvimento

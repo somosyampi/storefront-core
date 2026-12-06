@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addedItems, removal, start, utmsFrom, withFields } from './browser.ts'
+import { addedItems, removal, start, utmsFrom, withFields, withLanding } from './browser.ts'
 import type { PixelConfig } from './pixels.ts'
 
 const CART = 'https://pay.example/cart/items'
@@ -288,4 +288,12 @@ test('sem a Navigation API, a ida ao checkout vem do aviso do botão; com ela, o
   dispatchEvent(new Event('yampi:checkout'))
   page.navigate('https://pay.example/cart?store_token=t&cart_token=x')
   assert.equal(leaving(), 1)
+})
+
+test('a adição na landing page leva a origem e o id dela no carrinho e em cada item, sem perder o que o pedido já levava', () => {
+  const body = JSON.stringify({ product_option_id: [70, 71], quantity: [1, 2], metadata: { source_platform: 'headless', canal: 'x' }, item_metadata: [{ recomm_id: 9 }] })
+  const sent = JSON.parse(withLanding(body, 'lp-1'))
+  assert.deepEqual(sent.metadata, { source_platform: 'landing_page', canal: 'x', landing_page_id: 'lp-1' })
+  assert.deepEqual(sent.item_metadata, [{ recomm_id: 9, landing_page_id: 'lp-1' }, { landing_page_id: 'lp-1' }])
+  assert.equal(withLanding('não é json', 'lp-1'), 'não é json')
 })

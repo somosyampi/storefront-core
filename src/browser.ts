@@ -42,6 +42,23 @@ export function withFields(body: string, fields: Record<string, unknown>) {
   }
 }
 
+// A compra que sai da landing page leva a origem no carrinho, que o checkout grava ao criá-lo, e em cada item, que vale num carrinho que já existia.
+export function withLanding(body: string, landing: string) {
+  try {
+    const data = JSON.parse(body)
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return body
+    const lines = ([] as unknown[]).concat(data.product_option_id ?? [])
+    const items: unknown[] = Array.isArray(data.item_metadata) ? data.item_metadata : []
+    return JSON.stringify({
+      ...data,
+      metadata: { ...data.metadata, source_platform: 'landing_page', landing_page_id: landing },
+      item_metadata: lines.map((_, index) => ({ ...(items[index] as object), landing_page_id: landing })),
+    })
+  } catch {
+    return body
+  }
+}
+
 const toItem = (item: CheckoutItem, quantity: unknown = item.quantity): Item => ({
   product: item.product_id,
   sku: Number(item.product_option_id),
@@ -104,7 +121,7 @@ export function start(config: PixelConfig) {
     else queue.push(event)
   }
 
-  const cart = watchCart(config.cart, visit, emit)
+  const cart = watchCart(config.cart, visit, emit, config.page.kind === 'product' ? config.page.landing : undefined)
   if (config.checkout) watchCheckout(config.checkout, () => emit({ type: 'checkout', ...cart() }))
 
   const boot = () => {
@@ -147,7 +164,7 @@ function storedUtms(): Record<string, string> {
   }
 }
 
-function watchCart(cart: string, { utms, recommendation }: Visit, emit: (event: PixelEvent) => void) {
+function watchCart(cart: string, { utms, recommendation }: Visit, emit: (event: PixelEvent) => void, landing?: string) {
   const items = new URL(cart)
   const original = window.fetch
   const campaign = withoutPersonal(utms)
@@ -171,7 +188,8 @@ function watchCart(cart: string, { utms, recommendation }: Visit, emit: (event: 
     const changing = typeof body === 'string' && url.pathname.startsWith(items.pathname)
     const adding = changing && method === 'POST' && url.pathname === items.pathname
     const recommended = adding && recommendation ? { has_recomm: true, item_metadata: [{ recomm_id: Number(recommendation) || recommendation }] } : {}
-    const sent = changing ? withFields(body, { ...campaign, ...recommended }) : null
+    const fields = changing ? withFields(body, { ...campaign, ...recommended }) : null
+    const sent = fields !== null && adding && landing ? withLanding(fields, landing) : fields
     const mutation = method !== 'GET' && method !== 'HEAD'
     if (mutation) changes++
     const [order, at, before] = [++requests, changes, last]

@@ -216,3 +216,26 @@ test('a origem da visita sai das rotas da loja', () => {
   assert.equal(referrerType(`${origin}/verao/l`, origin), 'category')
   assert.equal(referrerType(`${origin}/atendimento/contato`, origin), 'category')
 })
+
+test('a landing page é a página do produto dela, com o id da landing page na Meta, no GA4 e no Ana, que conta a visita como view-landing', () => {
+  const model = {
+    page: 'landing',
+    landing: { id: '5f0c9e7a-3b1d-4c8e-9a2f-6d4b1e0c7a35', slug: 'oferta' },
+    product: { id: 7, name: 'Bolsa Hobo', prices: { price: 199.9 }, skus: [{ id: 70, sku: 'HB-1' }], brand: 'Eleganzio', trail: [{ name: 'Bolsas' }], totals: [0, 0] },
+  } as unknown as Model
+  const page = pixelPage(model)
+  const landing = '5f0c9e7a-3b1d-4c8e-9a2f-6d4b1e0c7a35'
+  assert.deepEqual(page, { ...product, reviews: 0, questions: 0, landing })
+  const calls = pixelCalls(
+    config({ page, pixels: { facebook: [{ id: 1, pixel_id: '111' }] }, ga4: 'G-1', ana: 'https://ana.example' }),
+    { type: 'page', page },
+    visit,
+  )
+  assert.equal((to(calls, 'fbq').find((call) => call.args[2] === 'ViewContent')?.args[3] as any).landing_page_id, landing)
+  assert.equal((to(calls, 'gtag').find((call) => call.args[1] === 'view_item')?.args[2] as any).landing_page_id, landing)
+  const [, view] = to(calls, 'ana')
+  assert.equal(view.args[1], 'view-landing')
+  assert.equal((view.args[2] as any).landing_page_id, landing)
+  assert.deepEqual(kondutoTags(page)[0], ['kdt:page', 'product'])
+  assert.equal(referrerType('https://loja.example/pages/oferta', 'https://loja.example'), 'product')
+})

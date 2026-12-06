@@ -11,7 +11,7 @@ export type Item = { product: number; sku: number; name: string; price: number; 
 
 export type PixelPage =
   | { kind: 'home' | 'other' }
-  | { kind: 'product'; item: Item; reviews?: number; questions?: number }
+  | { kind: 'product'; item: Item; reviews?: number; questions?: number; landing?: string }
   | { kind: 'category' | 'collection' | 'promotion'; name: string; items: Item[]; path?: string }
   | { kind: 'search'; term: string; items: Item[]; total?: number }
 
@@ -61,7 +61,7 @@ const ANA_PATHS = { home: 'home', product: 'product', category: 'category', coll
 export function pixelPage(model: Model): PixelPage {
   if (model.page === 'home') return { kind: 'home' }
 
-  if (model.page === 'product') {
+  if (model.page === 'product' || model.page === 'landing') {
     const { id, name, prices, skus, brand, trail, totals } = model.product
     const [sku] = skus
     if (!sku) return { kind: 'other' }
@@ -70,6 +70,7 @@ export function pixelPage(model: Model): PixelPage {
       item: { product: id, sku: sku.id, name, price: prices.price, quantity: 1, code: sku.sku ?? undefined, brand, category: trail.at(-1)?.name },
       reviews: totals[0],
       questions: totals[1],
+      ...(model.page === 'landing' && { landing: model.landing.id }),
     }
   }
 
@@ -149,6 +150,7 @@ export function referrerType(referrer: string, origin: string) {
   if (url.origin !== origin) return 'external'
 
   const { kind } = resolve('GET', url.pathname)
+  if (kind === 'landing') return 'product'
   if (kind === 'home' || kind === 'product' || kind === 'search' || kind === 'promotion') return kind
   return 'category'
 }
@@ -173,7 +175,8 @@ function facebook(pixels: Pixel[], events: string | undefined, event: Shared): C
 
   const { page } = event
   const start = [...pixels.map(({ pixel_id }) => call('fbq', 'init', pixel_id)), call('fbq', 'track', 'PageView')]
-  if (page.kind === 'product') return [...start, ...track('ViewContent', { content_ids: [String(page.item.sku)], content_type: 'product', value: page.item.price, currency: BRL })]
+  if (page.kind === 'product')
+    return [...start, ...track('ViewContent', { content_ids: [String(page.item.sku)], content_type: 'product', value: page.item.price, currency: BRL, ...(page.landing && { landing_page_id: page.landing }) })]
   if (page.kind === 'search') return [...start, ...track('Search', { content_ids: skuIds(page.items), content_type: 'product', search_string: page.term })]
   if (isList(page)) return [...start, ...track('ViewCategory', { content_ids: skuIds(page.items), content_type: 'product', content_name: page.name, content_category: page.path ?? page.name })]
   return start
@@ -219,7 +222,7 @@ function google(accounts: string[], ga4: string | undefined, yampiGa4: string | 
     return [
       ...start,
       ...ads('view_item', { value: item.price, ecomm_prodid: String(item.sku), ecomm_pagetype: 'product', ecomm_totalvalue: item.price, items: [adsItem(item)] }),
-      ...store('view_item', { currency: BRL, value: item.price, items: [storeItem(item)] }),
+      ...store('view_item', { currency: BRL, value: item.price, items: [storeItem(item)], ...(page.landing && { landing_page_id: page.landing }) }),
     ]
   }
   if (page.kind === 'search') {
@@ -356,13 +359,14 @@ function ana(config: PixelConfig, event: PixelEvent, visit: Visit): Call[] {
   if (page.kind === 'search') return [init, send('search', { term: page.term, results: page.total })]
   return [
     init,
-    send(ANA_EVENTS[page.kind], {
+    send(page.kind === 'product' && page.landing ? 'view-landing' : ANA_EVENTS[page.kind], {
       referrer_type: visit.referrer,
       utms: visit.utms,
       ...(page.kind === 'product' && {
         content_type: 'sku',
         content_ids: [page.item.sku],
         product_id: page.item.product,
+        ...(page.landing && { landing_page_id: page.landing }),
         ...(visit.recommendation && { recomm_id: Number(visit.recommendation) || visit.recommendation }),
       }),
       ...(isList(page) && { content_type: 'sku', content_ids: page.items.map((item) => item.sku) }),
