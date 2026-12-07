@@ -121,11 +121,12 @@ export function watchListing(onPage: (page: PixelPage) => void) {
   if (!document.querySelector(`[${LISTING}]`)) return
   // O endereço mostrado só muda com a troca: um pedido ainda pendente não conta para a paginação nem para o popstate.
   let shown = location.href
+  let last = location.href
   const view: View = {
     ...swapView,
     swap(...args) {
       const area = swapView.swap(...args)
-      if (area) shown = args[1].href
+      if (area) shown = last = args[1].href
       return area
     },
   }
@@ -155,8 +156,12 @@ export function watchListing(onPage: (page: PixelPage) => void) {
   })
 
   addEventListener('popstate', () => {
+    const before = last.split('#')[0]
+    last = location.href
+    const here = last.split('#')[0]
+    if (here === before) return
     // Voltar ao endereço exibido desfaz o pedido pendente, que trocaria a área sem mudar o endereço.
-    if (location.href.split('#')[0] === shown.split('#')[0]) return listing.stop()
-    go(new URL(location.href), 'pop')
+    if (here === shown.split('#')[0]) return listing.stop()
+    go(new URL(last), 'pop')
   })
 }
