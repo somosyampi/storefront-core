@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { createListing, listingTarget, paging, SWAPPED, watchListing, type Loaded } from './listing.ts'
+import { createListing, focusSpot, graft, sameChain, listingTarget, openGroups, refocus, reopen, paging, SWAPPED, watchListing, type Loaded } from './listing.ts'
 import { pixelCalls, type PixelConfig, type PixelPage } from './pixels.ts'
 
 const BASE = 'https://loja.example/bolsas'
@@ -154,4 +154,103 @@ test('no histórico, voltar ao endereço exibido cancela o pedido pendente, e um
   assert.deepEqual(signals.map((signal) => signal.aborted), [false])
   pop(`${BASE}?page=2`)
   assert.deepEqual(signals.map((signal) => signal.aborted), [true])
+})
+
+class Fake {
+  childNodes: Fake[] = []
+  parentElement: Fake | null = null
+  map = new Map<string, string>()
+  tag: string
+  constructor(tag: string, attrs: Record<string, string> = {}, kids: Fake[] = []) {
+    this.tag = tag
+    for (const [name, value] of Object.entries(attrs)) this.map.set(name, value)
+    this.append(...kids)
+  }
+  get attributes() { return [...this.map].map(([name, value]) => ({ name, value })) }
+  get children() { return this.childNodes.filter((node) => node.tag !== '#text') }
+  getAttribute(name: string) { return this.map.get(name) ?? null }
+  setAttribute(name: string, value: string) { this.map.set(name, value) }
+  hasAttribute(name: string) { return this.map.has(name) }
+  removeAttribute(name: string) { this.map.delete(name) }
+  contains(node: Fake | null): boolean { return node === this || this.childNodes.some((child) => child.contains(node)) }
+  remove() {
+    const parent = this.parentElement
+    if (parent) parent.childNodes = parent.childNodes.filter((node) => node !== this)
+    this.parentElement = null
+  }
+  append(...nodes: Fake[]) { for (const node of nodes) { node.remove(); node.parentElement = this; this.childNodes.push(node) } }
+  insert(nodes: Fake[], offset: number) {
+    const parent = this.parentElement!
+    for (const node of nodes) node.remove()
+    parent.childNodes.splice(parent.childNodes.indexOf(this) + offset, 0, ...nodes)
+    for (const node of nodes) node.parentElement = parent
+  }
+  before(...nodes: Fake[]) { this.insert(nodes, 0) }
+  after(...nodes: Fake[]) { this.insert(nodes, 1) }
+  replaceChildren(...nodes: Fake[]) { for (const node of [...this.childNodes]) node.remove(); this.append(...nodes) }
+  toString(): string { return this.tag === '#text' ? this.map.get('text')! : `<${this.tag}${this.attributes.map(({ name, value }) => ` ${name}="${value}"`).join('')}>${this.childNodes.join('')}</${this.tag}>` }
+}
+const text = (value: string) => new Fake('#text', { text: value })
+
+test('a troca mantém no documento o painel aberto e troca só o conteúdo dele e o que está em volta', () => {
+  const panel = new Fake('aside', { id: 'filtros', popover: 'auto' }, [text('Cor: Preto')])
+  const old = new Fake('div', { 'data-yampi-listing': '', class: 'antes' }, [text('Bolsas 22'), new Fake('div', { class: 'corpo' }, [panel, new Fake('ul', {}, [text('página 1')])])])
+  const twin = new Fake('aside', { id: 'filtros', popover: 'auto', class: 'novo' }, [text('Cor: Preto ✓')])
+  const fresh = new Fake('div', { 'data-yampi-listing': '' }, [text('Bolsas 11'), new Fake('div', { class: 'corpo' }, [twin, new Fake('ul', {}, [text('página 2')])])])
+  graft(old as unknown as Element, fresh as unknown as Element, panel as unknown as Element, twin as unknown as Element)
+  assert.equal(String(old), '<div data-yampi-listing="">Bolsas 11<div class="corpo"><aside id="filtros" popover="auto" class="novo">Cor: Preto ✓</aside><ul>página 2</ul></div></div>')
+  assert.equal(old.children[0].children[0], panel)
+})
+
+test('o <dialog> aberto que fica não perde o open', () => {
+  const panel = new Fake('dialog', { id: 'filtros', open: '' }, [text('a')])
+  const old = new Fake('div', {}, [panel])
+  const twin = new Fake('dialog', { id: 'filtros' }, [text('b')])
+  graft(old as unknown as Element, new Fake('div', {}, [twin]) as unknown as Element, panel as unknown as Element, twin as unknown as Element)
+  assert.equal(String(old), '<div><dialog id="filtros" open="">b</dialog></div>')
+})
+
+const group = (name: string, open: boolean, count = '') => ({ open, querySelector: () => ({ firstChild: { textContent: name }, textContent: name + count }) })
+const holder = (items: unknown[]) => ({ querySelectorAll: () => items }) as unknown as Element
+
+test('o grupo que o comprador abriu ou fechou fica assim na troca, e o grupo novo vem como o servidor mandou', () => {
+  const before = [group('Cor', true), group('Tamanho', true), group('Preço', false)]
+  const opened = openGroups(holder(before))
+  const after = [group('Cor', true, ' 1'), group('Tamanho', false), group('Preço', false), group('Marca', true)]
+  reopen(holder(after), opened)
+  assert.deepEqual(after.map((details) => details.open), [true, true, false, true])
+})
+
+test('o foco volta ao controle na mesma posição do grupo, do bloco com id ou da área', (t) => {
+  const focused: string[] = []
+  const control = (name: string) => ({ name, focus: () => focused.push(name) })
+  const details = (name: string, items: unknown[]) => ({ open: true, querySelector: () => ({ firstChild: { textContent: name } }), querySelectorAll: () => items })
+  const preto = { ...control('Preto 11'), parentElement: { closest: () => cor } }
+  const cor = details('Cor', [control('Cor'), preto])
+  const fechar = { ...control('Fechar'), parentElement: { closest: () => panel } }
+  const panel = { id: 'filtros', querySelectorAll: () => [fechar] }
+  const old = { contains: () => true, querySelectorAll: (selector: string) => (selector === 'details' ? [cor] : [fechar, preto]) } as unknown as Element
+  assert.deepEqual(focusSpot(old, preto as unknown as Element), { group: 'Cor#0', index: 1 })
+  assert.deepEqual(focusSpot(old, fechar as unknown as Element), { id: 'filtros', index: 0 })
+  assert.equal(focusSpot({ contains: () => false } as unknown as Element, preto as unknown as Element), null)
+
+  const fresh = { querySelectorAll: (selector: string) => (selector === 'details' ? [details('Cor', [control('Cor'), control('Preto 5 ✓')])] : [control('Limpar'), control('área')]) } as unknown as Element
+  Object.defineProperty(globalThis, 'document', { value: { getElementById: () => ({ querySelectorAll: () => [control('Fechar ✓')] }) }, configurable: true, writable: true })
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'))
+  refocus({ group: 'Cor#0', index: 1 }, fresh)
+  refocus({ id: 'filtros', index: 0 }, fresh)
+  refocus({ index: 1 }, fresh)
+  assert.deepEqual(focused, ['Preto 5 ✓', 'Fechar ✓', 'área'])
+})
+
+test('o painel só fica quando o caminho até a área tem as mesmas tags', () => {
+  const chain = (...tags: string[]) => {
+    const root = { tagName: 'DIV', namespaceURI: 'html', parentElement: null } as { tagName: string; namespaceURI: string; parentElement: unknown }
+    let node = root
+    for (const tag of tags) node = { tagName: tag, namespaceURI: 'html', parentElement: node }
+    return [node as unknown as Element, root as unknown as Element] as const
+  }
+  assert.equal(sameChain(...chain('DIV', 'ASIDE'), ...chain('DIV', 'ASIDE')), true)
+  assert.equal(sameChain(...chain('DIV', 'ASIDE'), ...chain('FORM', 'ASIDE')), false)
+  assert.equal(sameChain(...chain('DIV', 'ASIDE'), ...chain('DIV', 'DIV', 'ASIDE')), false)
 })

@@ -72,10 +72,13 @@ navegador abre o endereço inteiro.
   envio de um formulário `GET` dela. O script troca só a área, o `<title>` e o histórico. Voltar e
   avançar trocam do mesmo jeito, e um clique novo cancela o pedido anterior.
 - Ao filtrar e ordenar, a rolagem fica onde estava; a paginação leva ao começo da área. Um painel de
-  filtros aberto (popover ou `<dialog>`) volta aberto, desde que tenha `id`.
+  filtros aberto (popover ou `<dialog>`) com `id` fica aberto o tempo todo: o elemento dele continua na
+  página e só o conteúdo muda. Os grupos `<details>` ficam abertos ou fechados como o comprador deixou
+  (pelo nome no `<summary>`), e o foco volta ao controle na mesma posição do grupo ou do bloco com `id`.
 - Depois de 150 ms sem resposta, a área ganha `aria-busy="true"` e `data-yampi-loading`: o skeleton é só
   CSS sobre esse atributo, e a animação dele respeita `prefers-reduced-motion`.
-- Depois da troca, a `window` recebe `yampi:listing`, com a área nova em `detail.area`. O `src/client.tsx`
+- Depois da troca, a `window` recebe `yampi:listing`, com a área em `detail.area` (a mesma de antes,
+  quando um painel aberto ficou nela). O `src/client.tsx`
   do tema monta as ilhas novas e desfaz as que saíram da página.
 - Os pixels e o Ana recebem a lista da página nova, sem os eventos de início, que já saíram na
   primeira visita.

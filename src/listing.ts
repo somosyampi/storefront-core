@@ -87,6 +87,67 @@ function parseListing(html: string): Loaded | null {
   return { title: doc.title, area, page }
 }
 
+// O painel só fica quando o caminho até a área tem as mesmas tags nas duas versões: um <form> no lugar de um <div> mudaria a que formulário os controles pertencem.
+export function sameChain(element: Element, root: Element, twin: Element, other: Element): boolean {
+  if (element === root || twin === other) return element === root && twin === other
+  if (element.tagName !== twin.tagName || element.namespaceURI !== twin.namespaceURI) return false
+  return !!element.parentElement && !!twin.parentElement && sameChain(element.parentElement, root, twin.parentElement, other)
+}
+
+const CONTROLS = 'a[href], button, input, select, textarea, summary'
+
+// O grupo é a primeira linha do <summary>: o que vem depois, como a contagem de filtros marcados, muda na troca.
+function groups(root: Element) {
+  const seen = new Map<string, number>()
+  return [...root.querySelectorAll('details')].map((details) => {
+    const name = details.querySelector('summary')?.firstChild?.textContent?.trim() ?? ''
+    const count = seen.get(name) ?? 0
+    seen.set(name, count + 1)
+    return [`${name}#${count}`, details] as const
+  })
+}
+
+export const openGroups = (root: Element) => new Map(groups(root).map(([key, details]) => [key, details.open]))
+
+// Grupo que já estava na página fica como o comprador deixou; o novo vem como o servidor mandou.
+export function reopen(root: Element, opened: Map<string, boolean>) {
+  for (const [key, details] of groups(root)) if (opened.has(key)) details.open = opened.get(key)!
+}
+
+// O controle com foco sai na troca: guarda a posição dele no grupo <details> ou no bloco com id mais próximo, ou na área.
+// ponytail: fora de um grupo, a posição muda se o bloco ganha ou perde controles antes dele.
+export function focusSpot(area: Element, active: Element | null): { index: number; id?: string; group?: string } | null {
+  if (!active || !area.contains(active)) return null
+  const found = active.parentElement?.closest('details, [id]')
+  const root = found && area.contains(found) ? found : area
+  const index = [...root.querySelectorAll(CONTROLS)].indexOf(active)
+  if (index < 0) return null
+  if (root === area) return { index }
+  if (root.id) return { id: root.id, index }
+  return { group: groups(area).find(([, details]) => details === root)?.[0], index }
+}
+
+export function refocus(spot: { index: number; id?: string; group?: string } | null, area: Element) {
+  if (!spot) return
+  const root = spot.id ? document.getElementById(spot.id) : spot.group ? groups(area).find(([key]) => key === spot.group)?.[1] : area
+  root?.querySelectorAll<HTMLElement>(CONTROLS)[spot.index]?.focus({ preventScroll: true })
+}
+
+// Troca tudo em volta do painel aberto sem tirá-lo do documento: tirado, ele fecharia e, reaberto, animaria a entrada de novo.
+export function graft(old: Element, fresh: Element, keep: Element, twin: Element) {
+  for (const { name, value } of [...fresh.attributes]) if (old.getAttribute(name) !== value) old.setAttribute(name, value)
+  for (const { name } of [...old.attributes]) if (!fresh.hasAttribute(name) && !(old === keep && name === 'open')) old.removeAttribute(name)
+  if (old === keep) return old.replaceChildren(...fresh.childNodes)
+  const branch = [...old.children].find((child) => child.contains(keep))!
+  const match = [...fresh.children].find((child) => child.contains(twin))!
+  for (const node of [...old.childNodes]) if (node !== branch) node.remove()
+  const nodes = [...fresh.childNodes]
+  const at = nodes.indexOf(match)
+  branch.before(...nodes.slice(0, at))
+  branch.after(...nodes.slice(at + 1))
+  graft(branch, match, keep, twin)
+}
+
 const swapView: View = {
   busy(on) {
     const area = document.querySelector(`[${LISTING}]`)
@@ -100,19 +161,27 @@ const swapView: View = {
       location.assign(url)
       return null
     }
-    // O painel de filtros aberto volta aberto: o novo, com o mesmo id, substitui o antigo.
-    const open = [...old.querySelectorAll<HTMLElement>('[popover]:popover-open, dialog[open]')].flatMap((panel) => (panel.id ? [[panel.id, panel.matches(':modal')] as const] : []))
-    const next = document.importNode(loaded.area, true)
-    old.replaceWith(next)
+    const fresh = document.importNode(loaded.area, true)
+    const panel = old.querySelector('[popover]:popover-open, dialog[open]')
+    const twin = panel?.id ? fresh.querySelector(`#${CSS.escape(panel.id)}`) : null
+    // ponytail: só o primeiro painel aberto fica; um segundo, aninhado nele, fecha.
+    const kept = !!panel && !!twin && sameChain(panel, old, twin, fresh)
+    const modal = !!panel?.matches(':modal')
+    const spot = focusSpot(old, document.activeElement)
+    const opened = openGroups(old)
+    if (kept) graft(old, fresh, panel, twin)
+    else old.replaceWith(fresh)
+    const area = kept ? old : fresh
+    // Sem como conservar o painel, o novo abre no lugar dele.
+    const again = !kept && panel?.id ? document.getElementById(panel.id) : null
+    if (again instanceof HTMLDialogElement) modal ? again.showModal() : again.show()
+    else again?.showPopover?.()
+    reopen(area, opened)
+    refocus(spot, area)
     document.title = loaded.title
     if (mode === 'push') history.pushState(null, '', url)
-    for (const [id, modal] of open) {
-      const panel = document.getElementById(id)
-      if (panel instanceof HTMLDialogElement) modal ? panel.showModal() : panel.show()
-      else panel?.showPopover?.()
-    }
-    if (paging) next.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' })
-    return next
+    if (paging) area.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' })
+    return area
   },
   assign: (url) => location.assign(url),
 }
