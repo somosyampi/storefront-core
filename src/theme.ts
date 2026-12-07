@@ -6,12 +6,71 @@ export type Directive = (typeof DIRECTIVES)[number]
 
 export const IMAGE_HOSTS: readonly string[] = ['images.yampi.me', 'king-assets.yampi.me']
 
+// Os filtros do catálogo de temas: o envio ao catálogo recusa outros slugs.
+export const SEGMENTS = {
+  moda: 'Moda e acessórios',
+  beleza: 'Beleza e cosméticos',
+  'bem-estar': 'Saúde e bem-estar',
+  'casa-e-decoracao': 'Casa e decoração',
+  eletronicos: 'Eletrônicos',
+  esporte: 'Esporte e fitness',
+  'alimentos-e-bebidas': 'Alimentos e bebidas',
+  departamentos: 'Loja de departamentos',
+} as const
+export type Segment = keyof typeof SEGMENTS
+
+export const FEATURES = {
+  'mega-menu': 'Mega menu',
+  'contagem-regressiva': 'Contagem regressiva na home',
+  'compre-o-look': 'Compre o look',
+  lookbook: 'Lookbook e mosaico editorial',
+  'amostras-de-cor': 'Amostras de cor',
+  'guia-de-tamanhos': 'Guia de tamanhos',
+  comparativo: 'Comparativo de produtos',
+  'antes-e-depois': 'Antes e depois',
+  'vitrine-com-abas': 'Vitrine com abas',
+  ranking: 'Ranking de mais vendidos',
+  'video-no-banner': 'Vídeo no banner principal',
+  'kits-e-assinatura': 'Kits e assinatura',
+  'rotina-em-passos': 'Rotina em passos',
+  'especificacoes-tecnicas': 'Especificações técnicas',
+  'tela-cheia': 'Página em tela cheia',
+  'cabecalho-fixo': 'Cabeçalho fixo e transparente',
+  'segunda-foto': 'Segunda foto ao passar o mouse',
+  'perguntas-frequentes': 'Perguntas frequentes',
+  'filtros-sem-recarregar': 'Filtros sem recarregar a página',
+  'busca-com-sugestoes': 'Busca com sugestões',
+  'compra-rapida': 'Compra rápida',
+  'formatos-de-carrinho': 'Carrinho lateral, modal ou suspenso',
+  'layouts-de-galeria': 'Galeria do produto em 3 layouts',
+  'barra-de-compra-fixa': 'Barra de compra fixa',
+  'video-do-produto': 'Vídeo do produto',
+  cashback: 'Cashback',
+  'preco-por-quantidade': 'Preço por quantidade',
+  'compre-junto': 'Compre junto e kits',
+  'avaliacoes-e-perguntas': 'Avaliações e perguntas',
+  'estoque-baixo': 'Aviso de estoque baixo',
+  'calculo-de-frete': 'Cálculo de frete',
+  depoimentos: 'Depoimentos',
+  'landing-pages': 'Landing pages',
+  'estilos-prontos': 'Estilos prontos',
+} as const
+export type Feature = keyof typeof FEATURES
+
 export type Manifest = {
   name: string
   version: string
   model: number
   hosts?: Partial<Record<Directive, string[]>>
-  catalog?: { description?: string; highlights?: string[]; changes?: string[]; images: { src: string; alt: string }[]; demo: string }
+  catalog?: {
+    description?: string
+    highlights?: string[]
+    changes?: string[]
+    images: { src: string; alt: string }[]
+    demo: string
+    segments?: Segment[]
+    features?: Feature[]
+  }
 }
 
 type Primitive = string | number | boolean

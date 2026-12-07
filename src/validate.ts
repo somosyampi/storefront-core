@@ -1,6 +1,6 @@
 import { KIT, KIT_PREFIX } from './kit.ts'
 import { MODEL_VERSION } from './model.ts'
-import { DIRECTIVES, GROUPS, IMAGE_HOSTS, PAGES, allows, isGroup, type Directive, type PageKind, type Place, type SectionSchema, type Setting, type Template, type Theme } from './theme.ts'
+import { DIRECTIVES, FEATURES, GROUPS, IMAGE_HOSTS, PAGES, SEGMENTS, allows, isGroup, type Directive, type PageKind, type Place, type SectionSchema, type Setting, type Template, type Theme } from './theme.ts'
 
 export type Problem = { file: string; path: string; message: string }
 export type ThemeFiles = { manifest: unknown; settings: unknown; sections: Record<string, unknown>; templates: Record<string, unknown>; groups?: Record<string, unknown>; presets?: Record<string, unknown>; public?: Record<string, number> }
@@ -312,7 +312,7 @@ const isDemo = (value: unknown) => typeof value === 'string' && value.length <= 
 
 function checkCatalog(catalog: unknown, files: Record<string, number>, report: Report) {
   if (!isObject(catalog)) return report('catalog', 'esperava { "demo": ..., "images": [...] }')
-  for (const key of unknownKeys(catalog, ['description', 'highlights', 'changes', 'images', 'demo'])) report(`catalog.${key}`, 'o catálogo não usa esta chave')
+  for (const key of unknownKeys(catalog, ['description', 'highlights', 'changes', 'images', 'demo', 'segments', 'features'])) report(`catalog.${key}`, 'o catálogo não usa esta chave')
   if (!isDemo(catalog.demo)) report('catalog.demo', 'esperava o endereço https da loja de demonstração, de até 200 caracteres, sem porta, usuário nem IP, como https://minha-loja.com.br')
   const text = (path: string, value: unknown, max: number) => {
     if (!isPlain(value)) report(path, PLAIN)
@@ -327,6 +327,17 @@ function checkCatalog(catalog: unknown, files: Record<string, number>, report: R
     if (!Array.isArray(catalog.changes) || catalog.changes.length > 10) report('catalog.changes', 'esperava uma lista de até 10 textos com o que mudou nesta versão')
     else catalog.changes.forEach((change, index) => text(`catalog.changes[${index}]`, change, 160))
   }
+  const slugs = (key: 'segments' | 'features', known: Record<string, string>, what: string) => {
+    if (!(key in catalog)) return
+    const list = catalog[key]
+    if (!Array.isArray(list)) return report(`catalog.${key}`, `esperava uma lista de ${what}`)
+    list.forEach((slug, index) => {
+      if (typeof slug !== 'string' || !Object.hasOwn(known, slug)) report(`catalog.${key}[${index}]`, `esperava um dos ${what} da tabela do README do storefront-core`)
+      else if (list.indexOf(slug) !== index) report(`catalog.${key}[${index}]`, 'repetido')
+    })
+  }
+  slugs('segments', SEGMENTS, 'segmentos')
+  slugs('features', FEATURES, 'recursos')
   if (!Array.isArray(catalog.images) || !isCount(catalog.images.length, 8)) return report('catalog.images', 'esperava de 1 a 8 imagens')
   catalog.images.forEach((image, index) => {
     const at = `catalog.images[${index}]`

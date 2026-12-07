@@ -37,7 +37,7 @@ const listed = (catalog: unknown, files: Record<string, number> = { [image.src]:
   return validateTheme({ ...theme, manifest: { ...theme.manifest, catalog }, public: files })
 }
 
-test('o catálogo leva só descrição, destaques, novidades, imagens e demonstração, e só as imagens e a demonstração são obrigatórias', () => {
+test('o catálogo leva só descrição, destaques, novidades, imagens, demonstração, segmentos e recursos, e só as imagens e a demonstração são obrigatórias', () => {
   assert.deepEqual(listed({ description: 'd'.repeat(300), highlights: Array(8).fill('h'.repeat(80)), changes: Array(10).fill('c'.repeat(160)), images: Array(8).fill({ ...image, alt: 'a'.repeat(120) }), demo }), [])
   assert.deepEqual(listed({ changes: [], images: [image], demo }), [])
   assert.deepEqual(listed({ images: [image], demo }), [])
@@ -45,6 +45,15 @@ test('o catálogo leva só descrição, destaques, novidades, imagens e demonstr
   has(listed({ images: [image], demo, tags: ['moda'] }), 'theme.json', 'catalog.tags', /não usa/)
   for (const catalog of [{ description: 'Moda feita à mão', demo }, { images: [], demo }, { images: Array(9).fill(image), demo }]) has(listed(catalog), 'theme.json', 'catalog.images', /de 1 a 8/)
   has(listed({ images: [image] }), 'theme.json', 'catalog.demo', /loja de demonstração/)
+})
+
+test('o catálogo aceita só os segmentos e os recursos da lista, sem repetir', () => {
+  assert.deepEqual(listed({ images: [image], demo, segments: ['moda', 'beleza'], features: ['mega-menu', 'filtros-sem-recarregar'] }), [])
+  assert.deepEqual(listed({ images: [image], demo, segments: [], features: [] }), [])
+  has(listed({ images: [image], demo, segments: 'moda' }), 'theme.json', 'catalog.segments', /lista de segmentos/)
+  has(listed({ images: [image], demo, segments: ['moda', 'roupas'] }), 'theme.json', 'catalog.segments[1]', /um dos segmentos/)
+  has(listed({ images: [image], demo, features: ['mega-menu', 42] }), 'theme.json', 'catalog.features[1]', /um dos recursos/)
+  has(listed({ images: [image], demo, features: ['cashback', 'cashback'] }), 'theme.json', 'catalog.features[1]', /repetido/)
 })
 
 test('a demonstração do catálogo é um endereço https de domínio, sem porta, usuário nem IP', () => {
