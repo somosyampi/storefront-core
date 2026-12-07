@@ -44,6 +44,11 @@ export function createListing({
   let current: AbortController | null = null
 
   return {
+    stop() {
+      current?.abort()
+      current = null
+      view.busy(false)
+    },
     async go(url: URL, mode: Mode, from: URL) {
       current?.abort()
       const controller = new AbortController()
@@ -149,7 +154,8 @@ export function watchListing(onPage: (page: PixelPage) => void) {
   })
 
   addEventListener('popstate', () => {
-    if (location.href.split('#')[0] === shown.split('#')[0]) return
+    // Voltar ao endereço exibido desfaz o pedido pendente, que trocaria a área sem mudar o endereço.
+    if (location.href.split('#')[0] === shown.split('#')[0]) return listing.stop()
     go(new URL(location.href), 'pop')
   })
 }

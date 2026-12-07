@@ -70,6 +70,18 @@ test('o clique novo cancela o pedido anterior, que não troca nada nem manda eve
   assert.equal(pages.length, 1)
 })
 
+test('parar desfaz o pedido pendente e tira o carregando', async (t) => {
+  const answers: ((response: Response) => void)[] = []
+  const { listing, log, pages, pending } = setup(t, () => new Promise((resolve) => answers.push(resolve)))
+  const first = listing.go(at('?page=1'), 'pop', at('?page=2'))
+  listing.stop()
+  assert.equal(pending[0].aborted, true)
+  answers[0](html('primeira'))
+  await first
+  assert.deepEqual(log, ['idle'])
+  assert.equal(pages.length, 0)
+})
+
 test('erro, resposta que não é ok, redirecionamento e página sem a área abrem o endereço inteiro, sem evento', async (t) => {
   const redirected = html('outra')
   Object.defineProperty(redirected, 'redirected', { value: true })
