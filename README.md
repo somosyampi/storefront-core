@@ -73,7 +73,8 @@ navegador abre o endereço inteiro.
   avançar trocam do mesmo jeito, e um clique novo cancela o pedido anterior.
 - Ao filtrar e ordenar, a rolagem fica onde estava; a paginação leva ao começo da área. Um painel de
   filtros aberto (popover ou `<dialog>`) com `id` fica aberto o tempo todo: o elemento dele continua na
-  página, só o conteúdo muda, e o foco volta ao controle na mesma posição.
+  página e só o conteúdo muda. Os grupos `<details>` ficam abertos ou fechados como o comprador deixou
+  (pelo nome no `<summary>`), e o foco volta ao controle na mesma posição do grupo ou do bloco com `id`.
 - Depois de 150 ms sem resposta, a área ganha `aria-busy="true"` e `data-yampi-loading`: o skeleton é só
   CSS sobre esse atributo, e a animação dele respeita `prefers-reduced-motion`.
 - Depois da troca, a `window` recebe `yampi:listing`, com a área em `detail.area` (a mesma de antes,

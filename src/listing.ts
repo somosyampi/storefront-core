@@ -93,6 +93,45 @@ const depth = (element: Element, root: Element) => {
   return count
 }
 
+const CONTROLS = 'a[href], button, input, select, summary'
+
+// O grupo é a primeira linha do <summary>: o que vem depois, como a contagem de filtros marcados, muda na troca.
+function groups(root: Element) {
+  const seen = new Map<string, number>()
+  return [...root.querySelectorAll('details')].map((details) => {
+    const name = details.querySelector('summary')?.firstChild?.textContent?.trim() ?? ''
+    const count = seen.get(name) ?? 0
+    seen.set(name, count + 1)
+    return [`${name}#${count}`, details] as const
+  })
+}
+
+export const openGroups = (root: Element) => new Map(groups(root).map(([key, details]) => [key, details.open]))
+
+// Grupo que já estava na página fica como o comprador deixou; o novo vem como o servidor mandou.
+export function reopen(root: Element, opened: Map<string, boolean>) {
+  for (const [key, details] of groups(root)) if (opened.has(key)) details.open = opened.get(key)!
+}
+
+// O controle com foco sai na troca: guarda a posição dele no grupo <details> ou no bloco com id mais próximo, ou na área.
+// ponytail: fora de um grupo, a posição muda se o bloco ganha ou perde controles antes dele.
+export function focusSpot(area: Element, active: Element | null): { index: number; id?: string; group?: string } | null {
+  if (!active || !area.contains(active)) return null
+  const found = active.parentElement?.closest('details, [id]')
+  const root = found && area.contains(found) ? found : area
+  const index = [...root.querySelectorAll(CONTROLS)].indexOf(active)
+  if (index < 0) return null
+  if (root === area) return { index }
+  if (root.id) return { id: root.id, index }
+  return { group: groups(area).find(([, details]) => details === root)?.[0], index }
+}
+
+export function refocus(spot: { index: number; id?: string; group?: string } | null, area: Element) {
+  if (!spot) return
+  const root = spot.id ? document.getElementById(spot.id) : spot.group ? groups(area).find(([key]) => key === spot.group)?.[1] : area
+  root?.querySelectorAll<HTMLElement>(CONTROLS)[spot.index]?.focus({ preventScroll: true })
+}
+
 // Troca tudo em volta do painel aberto sem tirá-lo do documento: tirado, ele fecharia e, reaberto, animaria a entrada de novo.
 export function graft(old: Element, fresh: Element, keep: Element, twin: Element) {
   for (const { name, value } of [...fresh.attributes]) if (old.getAttribute(name) !== value) old.setAttribute(name, value)
@@ -126,13 +165,13 @@ const swapView: View = {
     const twin = panel?.id ? fresh.querySelector(`#${CSS.escape(panel.id)}`) : null
     // ponytail: só o primeiro painel aberto fica; um segundo, aninhado nele, fecha.
     const kept = !!panel && !!twin && depth(panel, old) === depth(twin, fresh)
-    // O foco volta ao controle na mesma posição do painel: o clicado sai junto com o conteúdo antigo.
-    const controls = () => [...panel!.querySelectorAll<HTMLElement>('a[href], button, input, select, summary')]
-    const focused = kept ? controls().indexOf(document.activeElement as HTMLElement) : -1
+    const spot = focusSpot(old, document.activeElement)
+    const opened = openGroups(old)
     if (kept) graft(old, fresh, panel, twin)
     else old.replaceWith(fresh)
     const area = kept ? old : fresh
-    if (focused >= 0) controls()[focused]?.focus({ preventScroll: true })
+    reopen(area, opened)
+    refocus(spot, area)
     document.title = loaded.title
     if (mode === 'push') history.pushState(null, '', url)
     if (paging) area.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' })
