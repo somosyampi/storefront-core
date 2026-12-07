@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { createListing, listingTarget, paging, SWAPPED, type Loaded } from './listing.ts'
+import { createListing, listingTarget, paging, SWAPPED, watchListing, type Loaded } from './listing.ts'
 import { pixelCalls, type PixelConfig, type PixelPage } from './pixels.ts'
 
 const BASE = 'https://loja.example/bolsas'
@@ -70,6 +70,20 @@ test('o clique novo cancela o pedido anterior, que não troca nada nem manda eve
   assert.equal(pages.length, 1)
 })
 
+test('parar desfaz o pedido pendente e tira o carregando, mesmo que a resposta demore', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const answers: ((response: Response) => void)[] = []
+  const { listing, log, pages, pending } = setup(t, () => new Promise((resolve) => answers.push(resolve)))
+  const first = listing.go(at('?page=1'), 'pop', at('?page=2'))
+  listing.stop()
+  assert.equal(pending[0].aborted, true)
+  t.mock.timers.tick(200)
+  answers[0](html('primeira'))
+  await first
+  assert.deepEqual(log, ['idle'])
+  assert.equal(pages.length, 0)
+})
+
 test('erro, resposta que não é ok, redirecionamento e página sem a área abrem o endereço inteiro, sem evento', async (t) => {
   const redirected = html('outra')
   Object.defineProperty(redirected, 'redirected', { value: true })
@@ -111,4 +125,33 @@ test('a lista da página nova vai aos pixels sem os eventos de início, que já 
   const methods = (again: boolean) => pixelCalls(config, { type: 'page', page, again }, visit).map((call) => `${call.to}.${call.method ?? ''}${call.args.slice(0, 2).join(',')}`)
   assert.deepEqual(methods(true), ['fbq.trackSingle,111', 'ttq.trackViewContent,[object Object]', 'gtag.event,view_item_list', 'ana.event,view-category'])
   assert.ok(methods(false).includes('fbq.init,111') && methods(false).includes('gtag.config,G-1') && methods(false).includes('ana.init,rocket'))
+})
+
+test('no histórico, voltar ao endereço exibido cancela o pedido pendente, e uma mudança só de fragmento não', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const area = { toggleAttribute() {}, setAttribute() {}, removeAttribute() {} }
+  const location = { href: `${BASE}?page=2` }
+  const signals: AbortSignal[] = []
+  const listeners: (() => void)[] = []
+  const globals = {
+    document: { querySelector: () => area, addEventListener() {} },
+    location,
+    addEventListener: (_: string, listener: () => void) => listeners.push(listener),
+    fetch: (_: URL, init: RequestInit) => {
+      signals.push(init.signal as AbortSignal)
+      return new Promise(() => {})
+    },
+  }
+  for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+  t.after(() => Object.keys(globals).forEach((name) => Reflect.deleteProperty(globalThis, name)))
+  watchListing(() => {})
+  const pop = (href: string) => {
+    location.href = href
+    listeners.forEach((listener) => listener())
+  }
+  pop(`${BASE}?page=1`)
+  pop(`${BASE}?page=1#topo`)
+  assert.deepEqual(signals.map((signal) => signal.aborted), [false])
+  pop(`${BASE}?page=2`)
+  assert.deepEqual(signals.map((signal) => signal.aborted), [true])
 })

@@ -44,11 +44,17 @@ export function createListing({
   let current: AbortController | null = null
 
   return {
+    stop() {
+      current?.abort()
+      current = null
+      view.busy(false)
+    },
     async go(url: URL, mode: Mode, from: URL) {
       current?.abort()
       const controller = new AbortController()
       current = controller
       const timer = setTimeout(() => view.busy(true), slow)
+      controller.signal.addEventListener('abort', () => clearTimeout(timer))
       let loaded: Loaded | null = null
       try {
         const response = await fetch(url, { signal: controller.signal, headers: { accept: 'text/html' } })
@@ -115,11 +121,12 @@ export function watchListing(onPage: (page: PixelPage) => void) {
   if (!document.querySelector(`[${LISTING}]`)) return
   // O endereço mostrado só muda com a troca: um pedido ainda pendente não conta para a paginação nem para o popstate.
   let shown = location.href
+  let last = location.href
   const view: View = {
     ...swapView,
     swap(...args) {
       const area = swapView.swap(...args)
-      if (area) shown = args[1].href
+      if (area) shown = last = args[1].href
       return area
     },
   }
@@ -149,7 +156,12 @@ export function watchListing(onPage: (page: PixelPage) => void) {
   })
 
   addEventListener('popstate', () => {
-    if (location.href.split('#')[0] === shown.split('#')[0]) return
-    go(new URL(location.href), 'pop')
+    const before = last.split('#')[0]
+    last = location.href
+    const here = last.split('#')[0]
+    if (here === before) return
+    // Voltar ao endereço exibido desfaz o pedido pendente, que trocaria a área sem mudar o endereço.
+    if (here === shown.split('#')[0]) return listing.stop()
+    go(new URL(last), 'pop')
   })
 }
