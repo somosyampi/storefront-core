@@ -102,7 +102,12 @@ export function reopenPanels(opened: (readonly [string, boolean])[]) {
     const panel = document.getElementById(id)
     if (!panel || panel.matches(OPEN)) continue
     if (panel instanceof HTMLDialogElement) modal ? panel.showModal() : panel.show()
-    else panel.showPopover?.()
+    else {
+      // Com o botão que o abre como origem, um popover aberto de dentro de outro não fecha o de fora.
+      const sources = [...document.querySelectorAll<HTMLElement>(`[popovertarget="${CSS.escape(id)}"]`)]
+      const show = panel.showPopover as ((options?: { source?: HTMLElement }) => void) | undefined
+      show?.call(panel, { source: sources.find((source) => source.closest(OPEN)) ?? sources[0] })
+    }
   }
 }
 

@@ -262,11 +262,16 @@ test('os painéis abertos que não ficaram na página abrem de novo pelo id, e o
     showModal = () => calls.push('modal')
     show = () => calls.push('dialog')
   }
-  const popover = (id: string, open: boolean) => ({ matches: () => open, showPopover: () => calls.push(id) })
+  const popover = (id: string, open: boolean) => ({ matches: () => open, showPopover: (options?: { source?: { name: string } }) => calls.push(`${id} ${options?.source?.name}`) })
+  const button = (name: string, inside: boolean) => ({ name, closest: () => (inside ? {} : null) })
   const panels: Record<string, unknown> = { filtros: popover('filtros', true), cores: popover('cores', false), guia: new Dialog() }
-  const globals = { HTMLDialogElement: Dialog, document: { getElementById: (id: string) => panels[id] ?? null } }
+  const globals = {
+    HTMLDialogElement: Dialog,
+    CSS: { escape: (value: string) => value },
+    document: { getElementById: (id: string) => panels[id] ?? null, querySelectorAll: () => [button('no topo', false), button('nos filtros', true)] },
+  }
   for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
   t.after(() => Object.keys(globals).forEach((name) => Reflect.deleteProperty(globalThis, name)))
   reopenPanels([['filtros', false], ['cores', false], ['guia', true], ['sumiu', false]])
-  assert.deepEqual(calls, ['cores', 'modal'])
+  assert.deepEqual(calls, ['cores nos filtros', 'modal'])
 })
