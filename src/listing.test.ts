@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { createListing, focusSpot, graft, sameChain, listingTarget, openGroups, refocus, reopen, paging, SWAPPED, watchListing, type Loaded } from './listing.ts'
+import { createListing, focusSpot, graft, reopenPanels, sameChain, listingTarget, openGroups, refocus, reopen, paging, SWAPPED, watchListing, type Loaded } from './listing.ts'
 import { pixelCalls, type PixelConfig, type PixelPage } from './pixels.ts'
 
 const BASE = 'https://loja.example/bolsas'
@@ -253,4 +253,25 @@ test('o painel só fica quando o caminho até a área tem as mesmas tags', () =>
   assert.equal(sameChain(...chain('DIV', 'ASIDE'), ...chain('DIV', 'ASIDE')), true)
   assert.equal(sameChain(...chain('DIV', 'ASIDE'), ...chain('FORM', 'ASIDE')), false)
   assert.equal(sameChain(...chain('DIV', 'ASIDE'), ...chain('DIV', 'DIV', 'ASIDE')), false)
+})
+
+test('os painéis abertos que não ficaram na página abrem de novo pelo id, e o <dialog> volta modal se era', (t) => {
+  const calls: string[] = []
+  class Dialog {
+    matches = () => false
+    showModal = () => calls.push('modal')
+    show = () => calls.push('dialog')
+  }
+  const popover = (id: string, open: boolean) => ({ matches: () => open, showPopover: (options?: { source?: { name: string } }) => calls.push(`${id} ${options?.source?.name}`) })
+  const button = (name: string, inside: boolean) => ({ name, closest: () => (inside ? {} : null) })
+  const panels: Record<string, unknown> = { filtros: popover('filtros', true), cores: popover('cores', false), guia: new Dialog() }
+  const globals = {
+    HTMLDialogElement: Dialog,
+    CSS: { escape: (value: string) => value },
+    document: { getElementById: (id: string) => panels[id] ?? null, querySelectorAll: () => [button('no topo', false), button('nos filtros', true)] },
+  }
+  for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+  t.after(() => Object.keys(globals).forEach((name) => Reflect.deleteProperty(globalThis, name)))
+  reopenPanels([['filtros', false], ['cores', false], ['guia', true], ['sumiu', false]])
+  assert.deepEqual(calls, ['cores nos filtros', 'modal'])
 })
