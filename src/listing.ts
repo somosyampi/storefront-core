@@ -54,6 +54,7 @@ export function createListing({
       const controller = new AbortController()
       current = controller
       const timer = setTimeout(() => view.busy(true), slow)
+      controller.signal.addEventListener('abort', () => clearTimeout(timer))
       let loaded: Loaded | null = null
       try {
         const response = await fetch(url, { signal: controller.signal, headers: { accept: 'text/html' } })

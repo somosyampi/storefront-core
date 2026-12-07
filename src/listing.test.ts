@@ -70,12 +70,14 @@ test('o clique novo cancela o pedido anterior, que não troca nada nem manda eve
   assert.equal(pages.length, 1)
 })
 
-test('parar desfaz o pedido pendente e tira o carregando', async (t) => {
+test('parar desfaz o pedido pendente e tira o carregando, mesmo que a resposta demore', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const answers: ((response: Response) => void)[] = []
   const { listing, log, pages, pending } = setup(t, () => new Promise((resolve) => answers.push(resolve)))
   const first = listing.go(at('?page=1'), 'pop', at('?page=2'))
   listing.stop()
   assert.equal(pending[0].aborted, true)
+  t.mock.timers.tick(200)
   answers[0](html('primeira'))
   await first
   assert.deepEqual(log, ['idle'])
