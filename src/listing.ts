@@ -87,13 +87,14 @@ function parseListing(html: string): Loaded | null {
   return { title: doc.title, area, page }
 }
 
-const depth = (element: Element, root: Element) => {
-  let count = 0
-  for (let node: Element | null = element; node && node !== root; node = node.parentElement) count++
-  return count
+// O painel só fica quando o caminho até a área tem as mesmas tags nas duas versões: um <form> no lugar de um <div> mudaria a que formulário os controles pertencem.
+export function sameChain(element: Element, root: Element, twin: Element, other: Element): boolean {
+  if (element === root || twin === other) return element === root && twin === other
+  if (element.tagName !== twin.tagName || element.namespaceURI !== twin.namespaceURI) return false
+  return !!element.parentElement && !!twin.parentElement && sameChain(element.parentElement, root, twin.parentElement, other)
 }
 
-const CONTROLS = 'a[href], button, input, select, summary'
+const CONTROLS = 'a[href], button, input, select, textarea, summary'
 
 // O grupo é a primeira linha do <summary>: o que vem depois, como a contagem de filtros marcados, muda na troca.
 function groups(root: Element) {
@@ -164,12 +165,17 @@ const swapView: View = {
     const panel = old.querySelector('[popover]:popover-open, dialog[open]')
     const twin = panel?.id ? fresh.querySelector(`#${CSS.escape(panel.id)}`) : null
     // ponytail: só o primeiro painel aberto fica; um segundo, aninhado nele, fecha.
-    const kept = !!panel && !!twin && depth(panel, old) === depth(twin, fresh)
+    const kept = !!panel && !!twin && sameChain(panel, old, twin, fresh)
+    const modal = !!panel?.matches(':modal')
     const spot = focusSpot(old, document.activeElement)
     const opened = openGroups(old)
     if (kept) graft(old, fresh, panel, twin)
     else old.replaceWith(fresh)
     const area = kept ? old : fresh
+    // Sem como conservar o painel, o novo abre no lugar dele.
+    const again = !kept && panel?.id ? document.getElementById(panel.id) : null
+    if (again instanceof HTMLDialogElement) modal ? again.showModal() : again.show()
+    else again?.showPopover?.()
     reopen(area, opened)
     refocus(spot, area)
     document.title = loaded.title

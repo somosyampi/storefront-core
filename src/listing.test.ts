@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { createListing, focusSpot, graft, listingTarget, openGroups, refocus, reopen, paging, SWAPPED, watchListing, type Loaded } from './listing.ts'
+import { createListing, focusSpot, graft, sameChain, listingTarget, openGroups, refocus, reopen, paging, SWAPPED, watchListing, type Loaded } from './listing.ts'
 import { pixelCalls, type PixelConfig, type PixelPage } from './pixels.ts'
 
 const BASE = 'https://loja.example/bolsas'
@@ -241,4 +241,16 @@ test('o foco volta ao controle na mesma posição do grupo, do bloco com id ou d
   refocus({ id: 'filtros', index: 0 }, fresh)
   refocus({ index: 1 }, fresh)
   assert.deepEqual(focused, ['Preto 5 ✓', 'Fechar ✓', 'área'])
+})
+
+test('o painel só fica quando o caminho até a área tem as mesmas tags', () => {
+  const chain = (...tags: string[]) => {
+    const root = { tagName: 'DIV', namespaceURI: 'html', parentElement: null } as { tagName: string; namespaceURI: string; parentElement: unknown }
+    let node = root
+    for (const tag of tags) node = { tagName: tag, namespaceURI: 'html', parentElement: node }
+    return [node as unknown as Element, root as unknown as Element] as const
+  }
+  assert.equal(sameChain(...chain('DIV', 'ASIDE'), ...chain('DIV', 'ASIDE')), true)
+  assert.equal(sameChain(...chain('DIV', 'ASIDE'), ...chain('FORM', 'ASIDE')), false)
+  assert.equal(sameChain(...chain('DIV', 'ASIDE'), ...chain('DIV', 'DIV', 'ASIDE')), false)
 })
