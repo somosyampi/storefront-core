@@ -60,6 +60,68 @@ build: ele acha os arquivos do tema pelo caminho, com ou sem a extensão, ou pel
 
 Com `--asset-base`, os endereços dos arquivos do tema saem nessa base, e não em `/_yampi/tema/`.
 
+### Segmentos e recursos no catálogo
+
+No bloco `catalog` do `theme.json`, `segments` e `features` são listas opcionais de slugs, que o catálogo
+de temas usa nos filtros por segmento e por recurso:
+
+```json
+"catalog": { "demo": "…", "images": […], "segments": ["moda", "beleza"], "features": ["mega-menu", "compra-rapida"] }
+```
+
+- Só valem os slugs das tabelas abaixo, sem repetir. O build recusa os outros, e o envio ao catálogo também.
+- O tema declara todos os recursos que tem, inclusive os que quase todo tema tem, como a busca com
+  sugestões: quem filtra por um recurso não vê o tema que não o declarou.
+- As listas estão no código como `SEGMENTS` e `FEATURES`, em `src/theme.ts`.
+
+| Slug | Segmento |
+| --- | --- |
+| `moda` | Moda e acessórios |
+| `beleza` | Beleza e cosméticos |
+| `bem-estar` | Saúde e bem-estar |
+| `casa-e-decoracao` | Casa e decoração |
+| `eletronicos` | Eletrônicos |
+| `esporte` | Esporte e fitness |
+| `alimentos-e-bebidas` | Alimentos e bebidas |
+| `departamentos` | Loja de departamentos |
+
+| Slug | Recurso |
+| --- | --- |
+| `mega-menu` | Mega menu |
+| `contagem-regressiva` | Contagem regressiva na home |
+| `compre-o-look` | Compre o look |
+| `lookbook` | Lookbook e mosaico editorial |
+| `amostras-de-cor` | Amostras de cor |
+| `guia-de-tamanhos` | Guia de tamanhos |
+| `comparativo` | Comparativo de produtos |
+| `antes-e-depois` | Antes e depois |
+| `vitrine-com-abas` | Vitrine com abas |
+| `ranking` | Ranking de mais vendidos |
+| `video-no-banner` | Vídeo no banner principal |
+| `kits-e-assinatura` | Kits e assinatura |
+| `rotina-em-passos` | Rotina em passos |
+| `especificacoes-tecnicas` | Especificações técnicas |
+| `tela-cheia` | Página em tela cheia |
+| `cabecalho-fixo` | Cabeçalho fixo e transparente |
+| `segunda-foto` | Segunda foto ao passar o mouse |
+| `perguntas-frequentes` | Perguntas frequentes |
+| `filtros-sem-recarregar` | Filtros sem recarregar a página |
+| `busca-com-sugestoes` | Busca com sugestões |
+| `compra-rapida` | Compra rápida |
+| `formatos-de-carrinho` | Carrinho lateral, modal ou suspenso |
+| `layouts-de-galeria` | Galeria do produto em 3 layouts |
+| `barra-de-compra-fixa` | Barra de compra fixa |
+| `video-do-produto` | Vídeo do produto |
+| `cashback` | Cashback |
+| `preco-por-quantidade` | Preço por quantidade |
+| `compre-junto` | Compre junto e kits |
+| `avaliacoes-e-perguntas` | Avaliações e perguntas |
+| `estoque-baixo` | Aviso de estoque baixo |
+| `calculo-de-frete` | Cálculo de frete |
+| `depoimentos` | Depoimentos |
+| `landing-pages` | Landing pages |
+| `estilos-prontos` | Estilos prontos |
+
 ## Listagem sem recarregar
 
 Nas listagens (categoria, coleção, promoção e busca), o script da plataforma troca filtros, ordenação e
