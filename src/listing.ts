@@ -94,6 +94,18 @@ export function sameChain(element: Element, root: Element, twin: Element, other:
   return !!element.parentElement && !!twin.parentElement && sameChain(element.parentElement, root, twin.parentElement, other)
 }
 
+const OPEN = '[popover]:popover-open, dialog[open]'
+
+// Só o primeiro painel aberto fica na página; os outros, e ele quando não dá para conservá-lo, abrem de novo pelo id.
+export function reopenPanels(opened: (readonly [string, boolean])[]) {
+  for (const [id, modal] of opened) {
+    const panel = document.getElementById(id)
+    if (!panel || panel.matches(OPEN)) continue
+    if (panel instanceof HTMLDialogElement) modal ? panel.showModal() : panel.show()
+    else panel.showPopover?.()
+  }
+}
+
 const CONTROLS = 'a[href], button, input, select, textarea, summary'
 
 // O grupo é a primeira linha do <summary>: o que vem depois, como a contagem de filtros marcados, muda na troca.
@@ -162,21 +174,17 @@ const swapView: View = {
       return null
     }
     const fresh = document.importNode(loaded.area, true)
-    const panel = old.querySelector('[popover]:popover-open, dialog[open]')
+    const opened = [...old.querySelectorAll(OPEN)].flatMap((element) => (element.id ? [[element.id, element.matches(':modal')] as const] : []))
+    const panel = old.querySelector(OPEN)
     const twin = panel?.id ? fresh.querySelector(`#${CSS.escape(panel.id)}`) : null
-    // ponytail: só o primeiro painel aberto fica; um segundo, aninhado nele, fecha.
     const kept = !!panel && !!twin && sameChain(panel, old, twin, fresh)
-    const modal = !!panel?.matches(':modal')
     const spot = focusSpot(old, document.activeElement)
-    const opened = openGroups(old)
+    const groupsOpen = openGroups(old)
     if (kept) graft(old, fresh, panel, twin)
     else old.replaceWith(fresh)
     const area = kept ? old : fresh
-    // Sem como conservar o painel, o novo abre no lugar dele.
-    const again = !kept && panel?.id ? document.getElementById(panel.id) : null
-    if (again instanceof HTMLDialogElement) modal ? again.showModal() : again.show()
-    else again?.showPopover?.()
-    reopen(area, opened)
+    reopenPanels(opened)
+    reopen(area, groupsOpen)
     refocus(spot, area)
     document.title = loaded.title
     if (mode === 'push') history.pushState(null, '', url)
