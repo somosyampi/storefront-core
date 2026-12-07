@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { createListing, listingTarget, paging, SWAPPED, watchListing, type Loaded } from './listing.ts'
+import { createListing, graft, listingTarget, paging, SWAPPED, watchListing, type Loaded } from './listing.ts'
 import { pixelCalls, type PixelConfig, type PixelPage } from './pixels.ts'
 
 const BASE = 'https://loja.example/bolsas'
@@ -154,4 +154,58 @@ test('no histórico, voltar ao endereço exibido cancela o pedido pendente, e um
   assert.deepEqual(signals.map((signal) => signal.aborted), [false])
   pop(`${BASE}?page=2`)
   assert.deepEqual(signals.map((signal) => signal.aborted), [true])
+})
+
+class Fake {
+  childNodes: Fake[] = []
+  parentElement: Fake | null = null
+  map = new Map<string, string>()
+  tag: string
+  constructor(tag: string, attrs: Record<string, string> = {}, kids: Fake[] = []) {
+    this.tag = tag
+    for (const [name, value] of Object.entries(attrs)) this.map.set(name, value)
+    this.append(...kids)
+  }
+  get attributes() { return [...this.map].map(([name, value]) => ({ name, value })) }
+  get children() { return this.childNodes.filter((node) => node.tag !== '#text') }
+  getAttribute(name: string) { return this.map.get(name) ?? null }
+  setAttribute(name: string, value: string) { this.map.set(name, value) }
+  hasAttribute(name: string) { return this.map.has(name) }
+  removeAttribute(name: string) { this.map.delete(name) }
+  contains(node: Fake | null): boolean { return node === this || this.childNodes.some((child) => child.contains(node)) }
+  remove() {
+    const parent = this.parentElement
+    if (parent) parent.childNodes = parent.childNodes.filter((node) => node !== this)
+    this.parentElement = null
+  }
+  append(...nodes: Fake[]) { for (const node of nodes) { node.remove(); node.parentElement = this; this.childNodes.push(node) } }
+  insert(nodes: Fake[], offset: number) {
+    const parent = this.parentElement!
+    for (const node of nodes) node.remove()
+    parent.childNodes.splice(parent.childNodes.indexOf(this) + offset, 0, ...nodes)
+    for (const node of nodes) node.parentElement = parent
+  }
+  before(...nodes: Fake[]) { this.insert(nodes, 0) }
+  after(...nodes: Fake[]) { this.insert(nodes, 1) }
+  replaceChildren(...nodes: Fake[]) { for (const node of [...this.childNodes]) node.remove(); this.append(...nodes) }
+  toString(): string { return this.tag === '#text' ? this.map.get('text')! : `<${this.tag}${this.attributes.map(({ name, value }) => ` ${name}="${value}"`).join('')}>${this.childNodes.join('')}</${this.tag}>` }
+}
+const text = (value: string) => new Fake('#text', { text: value })
+
+test('a troca mantém no documento o painel aberto e troca só o conteúdo dele e o que está em volta', () => {
+  const panel = new Fake('aside', { id: 'filtros', popover: 'auto' }, [text('Cor: Preto')])
+  const old = new Fake('div', { 'data-yampi-listing': '', class: 'antes' }, [text('Bolsas 22'), new Fake('div', { class: 'corpo' }, [panel, new Fake('ul', {}, [text('página 1')])])])
+  const twin = new Fake('aside', { id: 'filtros', popover: 'auto', class: 'novo' }, [text('Cor: Preto ✓')])
+  const fresh = new Fake('div', { 'data-yampi-listing': '' }, [text('Bolsas 11'), new Fake('div', { class: 'corpo' }, [twin, new Fake('ul', {}, [text('página 2')])])])
+  graft(old as unknown as Element, fresh as unknown as Element, panel as unknown as Element, twin as unknown as Element)
+  assert.equal(String(old), '<div data-yampi-listing="">Bolsas 11<div class="corpo"><aside id="filtros" popover="auto" class="novo">Cor: Preto ✓</aside><ul>página 2</ul></div></div>')
+  assert.equal(old.children[0].children[0], panel)
+})
+
+test('o <dialog> aberto que fica não perde o open', () => {
+  const panel = new Fake('dialog', { id: 'filtros', open: '' }, [text('a')])
+  const old = new Fake('div', {}, [panel])
+  const twin = new Fake('dialog', { id: 'filtros' }, [text('b')])
+  graft(old as unknown as Element, new Fake('div', {}, [twin]) as unknown as Element, panel as unknown as Element, twin as unknown as Element)
+  assert.equal(String(old), '<div><dialog id="filtros" open="">b</dialog></div>')
 })

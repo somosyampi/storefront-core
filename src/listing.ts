@@ -87,6 +87,27 @@ function parseListing(html: string): Loaded | null {
   return { title: doc.title, area, page }
 }
 
+const depth = (element: Element, root: Element) => {
+  let count = 0
+  for (let node: Element | null = element; node && node !== root; node = node.parentElement) count++
+  return count
+}
+
+// Troca tudo em volta do painel aberto sem tirá-lo do documento: tirado, ele fecharia e, reaberto, animaria a entrada de novo.
+export function graft(old: Element, fresh: Element, keep: Element, twin: Element) {
+  for (const { name, value } of [...fresh.attributes]) if (old.getAttribute(name) !== value) old.setAttribute(name, value)
+  for (const { name } of [...old.attributes]) if (!fresh.hasAttribute(name) && !(old === keep && name === 'open')) old.removeAttribute(name)
+  if (old === keep) return old.replaceChildren(...fresh.childNodes)
+  const branch = [...old.children].find((child) => child.contains(keep))!
+  const match = [...fresh.children].find((child) => child.contains(twin))!
+  for (const node of [...old.childNodes]) if (node !== branch) node.remove()
+  const nodes = [...fresh.childNodes]
+  const at = nodes.indexOf(match)
+  branch.before(...nodes.slice(0, at))
+  branch.after(...nodes.slice(at + 1))
+  graft(branch, match, keep, twin)
+}
+
 const swapView: View = {
   busy(on) {
     const area = document.querySelector(`[${LISTING}]`)
@@ -100,19 +121,22 @@ const swapView: View = {
       location.assign(url)
       return null
     }
-    // O painel de filtros aberto volta aberto: o novo, com o mesmo id, substitui o antigo.
-    const open = [...old.querySelectorAll<HTMLElement>('[popover]:popover-open, dialog[open]')].flatMap((panel) => (panel.id ? [[panel.id, panel.matches(':modal')] as const] : []))
-    const next = document.importNode(loaded.area, true)
-    old.replaceWith(next)
+    const fresh = document.importNode(loaded.area, true)
+    const panel = old.querySelector('[popover]:popover-open, dialog[open]')
+    const twin = panel?.id ? fresh.querySelector(`#${CSS.escape(panel.id)}`) : null
+    // ponytail: só o primeiro painel aberto fica; um segundo, aninhado nele, fecha.
+    const kept = !!panel && !!twin && depth(panel, old) === depth(twin, fresh)
+    // O foco volta ao controle na mesma posição do painel: o clicado sai junto com o conteúdo antigo.
+    const controls = () => [...panel!.querySelectorAll<HTMLElement>('a[href], button, input, select, summary')]
+    const focused = kept ? controls().indexOf(document.activeElement as HTMLElement) : -1
+    if (kept) graft(old, fresh, panel, twin)
+    else old.replaceWith(fresh)
+    const area = kept ? old : fresh
+    if (focused >= 0) controls()[focused]?.focus({ preventScroll: true })
     document.title = loaded.title
     if (mode === 'push') history.pushState(null, '', url)
-    for (const [id, modal] of open) {
-      const panel = document.getElementById(id)
-      if (panel instanceof HTMLDialogElement) modal ? panel.showModal() : panel.show()
-      else panel?.showPopover?.()
-    }
-    if (paging) next.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' })
-    return next
+    if (paging) area.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' })
+    return area
   },
   assign: (url) => location.assign(url),
 }
