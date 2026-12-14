@@ -13,7 +13,7 @@ Instale uma tag, nunca a `main` (as versões estão nas
 [releases](https://github.com/somosyampi/storefront-core/releases)):
 
 ```bash
-npm install @yampi/storefront-core@github:somosyampi/storefront-core#vX.Y.Z
+npm install @useyampi/storefront-core@github:somosyampi/storefront-core#vX.Y.Z
 ```
 
 O pacote é TypeScript sem build: importe-o por um bundler (esbuild, wrangler), porque o Node não
@@ -21,7 +21,7 @@ tira os tipos dentro de `node_modules`.
 
 ## Módulos
 
-Cada arquivo de `src/` é um caminho do pacote, como `@yampi/storefront-core/routes`:
+Cada arquivo de `src/` é um caminho do pacote, como `@useyampi/storefront-core/routes`:
 
 - `model`: o modelo de cada página, o contrato entre a plataforma e o tema;
 - `routes` e `redirects`: as rotas da loja e as chaves dos redirecionamentos do lojista;
@@ -54,7 +54,7 @@ O build lê do tema:
 Ele confere o contrato com o `validateTheme` e gera o `worker.js`, os `assets/`, o `contract.json`,
 o `schema.json` e o `manifest.json`, igual no desenvolvimento e na plataforma. Com os tetos da plataforma,
 o `schema.json` vai até 1 MiB e cada select, até 100 opções. O tema só importa os
-próprios arquivos, o `react`, o `react-dom`, o `@yampi/store-components` e o núcleo, que vêm de onde
+próprios arquivos, o `react`, o `react-dom`, o `@useyampi/store-components` e o núcleo, que vêm de onde
 o núcleo está instalado. O `package.json`, o `tsconfig.json` e o `jsconfig.json` do tema não valem no
 build: ele acha os arquivos do tema pelo caminho, com ou sem a extensão, ou pelo `index` da pasta.
 

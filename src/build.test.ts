@@ -29,7 +29,7 @@ function theme(name: string, change: (files: Record<string, string>) => void = (
     ['src/island.tsx', 'export const island = (name: string, Component: (props: any) => string) => (props: any) => `<yampi-island data-c="${name}">${Component(props)}</yampi-island>`\nexport const provider = (Component: () => string) => () => `<raiz>${Component()}</raiz>`\n'],
     ['src/menu.tsx', "'use client'\nexport const Menu = () => '<nav></nav>'\n"],
     ['src/client.tsx', "import { Buy } from './buy'\nconsole.log(Buy)\n"],
-    ['src/index.tsx', "import { MODEL_VERSION } from '@yampi/storefront-core/model'\nimport { BagProvider, Buy, LIMIT, Memo, useBag } from './buy'\nimport { Menu } from './menu'\ndeclare const __CLIENT_SCRIPT__: string\nexport default { fetch: () => new Response([Buy({ label: 'Comprar' }), BagProvider(), useBag(), LIMIT, typeof Memo, Menu(), MODEL_VERSION, __CLIENT_SCRIPT__].join('|')) }\n"],
+    ['src/index.tsx', "import { MODEL_VERSION } from '@useyampi/storefront-core/model'\nimport { BagProvider, Buy, LIMIT, Memo, useBag } from './buy'\nimport { Menu } from './menu'\ndeclare const __CLIENT_SCRIPT__: string\nexport default { fetch: () => new Response([Buy({ label: 'Comprar' }), BagProvider(), useBag(), LIMIT, typeof Memo, Menu(), MODEL_VERSION, __CLIENT_SCRIPT__].join('|')) }\n"],
     ['public/logo.svg', '<svg/>'],
   ])
   change(files)
@@ -159,10 +159,10 @@ test('o binário passa a --asset-base ao build e recusa a opção sem valor', ()
 
 test('o build registra as seções que têm index.tsx, e a que só tem schema.json segue valendo', async () => {
   const root = theme('secoes', (files) => {
-    files['sections/hero/index.tsx'] = "import type { SectionProps } from '@yampi/storefront-core/sections'\nexport default ({ id, settings, preview }: SectionProps<{ banners: number[] }>) => `<hero data-id=\"${id}\">${settings.banners.length}${preview}</hero>`\n"
+    files['sections/hero/index.tsx'] = "import type { SectionProps } from '@useyampi/storefront-core/sections'\nexport default ({ id, settings, preview }: SectionProps<{ banners: number[] }>) => `<hero data-id=\"${id}\">${settings.banners.length}${preview}</hero>`\n"
     files['sections/.rascunho/index.tsx'] = "import './nada'\nexport default () => ''\n"
-    files['src/index.tsx'] = "import { sections } from '@yampi/storefront-core/sections'\nexport default { fetch: () => new Response([Object.keys(sections).join(), sections.hero({ id: 'h1', settings: { banners: [7] }, store: {} as never, model: {} as never, preview: true })].join('|')) }\n"
-    files['src/client.tsx'] = "import { sections } from '@yampi/storefront-core/sections'\nconsole.log(sections)\n"
+    files['src/index.tsx'] = "import { sections } from '@useyampi/storefront-core/sections'\nexport default { fetch: () => new Response([Object.keys(sections).join(), sections.hero({ id: 'h1', settings: { banners: [7] }, store: {} as never, model: {} as never, preview: true })].join('|')) }\n"
+    files['src/client.tsx'] = "import { sections } from '@useyampi/storefront-core/sections'\nconsole.log(sections)\n"
   })
   const out = join(temp, 'saida-secoes')
   await buildTheme({ root, out })
@@ -174,7 +174,7 @@ test('com a landing page, o contrato e o schema levam o kit, e o tema desenha to
   const landing = (files: Record<string, string>) => {
     files['templates/landing.json'] = JSON.stringify({ sections: [{ id: 'compra', type: 'kit-offer' }] })
     for (const type of Object.keys(KIT)) files[`sections/${type}/index.tsx`] = `export default () => '${type}'\n`
-    files['src/index.tsx'] = "import { sections } from '@yampi/storefront-core/sections'\nexport default { fetch: () => new Response(Object.keys(sections).join()) }\n"
+    files['src/index.tsx'] = "import { sections } from '@useyampi/storefront-core/sections'\nexport default { fetch: () => new Response(Object.keys(sections).join()) }\n"
   }
   const out = join(temp, 'saida-landing')
   await buildTheme({ root: theme('landing', landing), out })
@@ -237,7 +237,7 @@ test('o build só aceita os pacotes do ambiente e os arquivos do próprio tema',
     ['node', "import 'node:fs'", /o tema importa node:fs/],
     ['shim', "import 'next/../../../fora'", /next\/\.\.\/\.\.\/\.\.\/fora fica fora da pasta do tema/],
     ['shim-nada', "import 'next/../../../nada'", /next\/\.\.\/\.\.\/\.\.\/nada fica fora da pasta do tema/],
-    ['nucleo', `import '@yampi/storefront-core/${relative(dirname(fileURLToPath(import.meta.url)), join(temp, 'fora'))}'`, /o núcleo não exporta/],
+    ['nucleo', `import '@useyampi/storefront-core/${relative(dirname(fileURLToPath(import.meta.url)), join(temp, 'fora'))}'`, /o núcleo não exporta/],
   ]
   for (const [name, line, error] of cases) {
     const root = theme(name, (files) => (files['src/index.tsx'] = `${line}\n${files['src/index.tsx']}`))
@@ -288,9 +288,9 @@ test('um import que o sistema de arquivos recusa dá o erro do tema, sem o camin
 })
 
 test('um erro mostra "…" no lugar do caminho de um arquivo de fora da pasta do tema', async () => {
-  const exported = theme('fora-export', (files) => (files['src/index.tsx'] = `import { Nada } from '@yampi/storefront-core/model'\nconsole.log(Nada)\n${files['src/index.tsx']}`))
+  const exported = theme('fora-export', (files) => (files['src/index.tsx'] = `import { Nada } from '@useyampi/storefront-core/model'\nconsole.log(Nada)\n${files['src/index.tsx']}`))
   await assert.rejects(buildTheme({ root: exported, out: join(temp, 'saida-fora-export') }), { message: 'src/index.tsx:1:10: No matching export in "…" for import "Nada"' })
-  const core = theme('fora-nucleo', (files) => (files['src/index.tsx'] = `import '@yampi/storefront-core/build'\n${files['src/index.tsx']}`))
+  const core = theme('fora-nucleo', (files) => (files['src/index.tsx'] = `import '@useyampi/storefront-core/build'\n${files['src/index.tsx']}`))
   await assert.rejects(buildTheme({ root: core, out: join(temp, 'saida-fora-nucleo') }), (error: Error) => /^…:\d+:\d+: /m.test(error.message) && !error.message.includes('../'))
 })
 
