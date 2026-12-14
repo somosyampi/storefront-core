@@ -13,7 +13,7 @@ export type BuildManifest = { theme: string; version: string; core: string; comp
 const CORE = fileURLToPath(new URL('..', import.meta.url))
 // Da pasta de cima do núcleo, para não achar as cópias que o npm aninha dentro dele.
 const ENVIRONMENT = dirname(CORE)
-const PACKAGES = ['react', 'react-dom', '@yampi/store-components', '@yampi/storefront-core']
+const PACKAGES = ['react', 'react-dom', '@useyampi/store-components', '@useyampi/storefront-core']
 const CORE_VERSION: string = JSON.parse(readFileSync(join(CORE, 'package.json'), 'utf8')).version
 const COMPATIBILITY_DATE = '2026-09-01'
 const ASSETS = '/_yampi/tema/'
@@ -173,8 +173,8 @@ function environment(root: string, types: string[]): Plugin {
           }
         }
         const name = packageName(args.path)
-        if (args.path === '@yampi/storefront-core/sections') return { path: join(root, 'sections'), namespace: 'sections' }
-        if (name === '@yampi/storefront-core') {
+        if (args.path === '@useyampi/storefront-core/sections') return { path: join(root, 'sections'), namespace: 'sections' }
+        if (name === '@useyampi/storefront-core') {
           const file = join(CORE, 'src', `${args.path.slice(name.length + 1)}.ts`)
           return inside(join(CORE, 'src'), file) && existsSync(file) ? { path: file } : { errors: [{ text: `o núcleo não exporta ${args.path}` }] }
         }

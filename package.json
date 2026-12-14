@@ -1,6 +1,6 @@
 {
-  "name": "@yampi/storefront-core",
-  "version": "0.22.0",
+  "name": "@useyampi/storefront-core",
+  "version": "0.23.0",
   "description": "O núcleo das lojas da Yampi: rotas, modelos de página, cache e o kit para desenvolver temas.",
   "private": true,
   "license": "MIT",
@@ -25,7 +25,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@yampi/store-components": "github:somosyampi/store-components#v0.5.0",
+    "@useyampi/store-components": "github:somosyampi/store-components#v0.6.0",
     "esbuild": "0.28.2"
   },
   "devDependencies": {

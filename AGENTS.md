@@ -33,7 +33,7 @@ nele.
 - `src/kit.ts`: as seções do kit de conversão da landing page, que o núcleo põe no contrato do tema
   com `templates/landing.json`.
 - `src/fixtures.test.ts`: o tema e a loja de exemplo dos testes.
-- `@yampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
+- `@useyampi/store-components`: os tipos dos dados da Yampi que o contrato usa.
 
 ## Regras
 

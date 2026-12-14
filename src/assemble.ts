@@ -1,5 +1,5 @@
-import type { Banner } from '@yampi/store-components/lib/home'
-import type { CardProduct } from '@yampi/store-components/lib/types'
+import type { Banner } from '@useyampi/store-components/lib/home'
+import type { CardProduct } from '@useyampi/store-components/lib/types'
 import type { CategoryValue, CollectionValue, ReviewValue, SectionModel } from './model.ts'
 import { GROUPS, allows, templateKind, type Config, type GroupKind, type Landing, type PageKind, type Place, type SectionInstance, type Setting, type Template, type Theme, type Values } from './theme.ts'
 import { SECTION_ID, isObject, valueProblem } from './validate.ts'
